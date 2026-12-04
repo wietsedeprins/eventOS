@@ -1,0 +1,12 @@
+# Architecture Decision Records
+
+Formaat: context → beslissing → gevolgen. Status: *Voorgesteld*, *Aanvaard*, *Vervangen*.
+
+| ADR | Titel | Status |
+|---|---|---|
+| [0001](0001-modular-monolith.md) | Modulaire monolith in Laravel | Voorgesteld |
+| [0002](0002-shared-schema-multitenancy.md) | Shared-schema multi-tenancy | Voorgesteld |
+| [0003](0003-local-server-in-dart.md) | Local Server in Dart | Voorgesteld |
+| [0004](0004-double-entry-immutable-ledger.md) | Dubbel boekhouden, immutable ledger | Voorgesteld |
+| [0005](0005-funds-via-psp-platform-model.md) | Gelden via PSP-platformmodel | Voorgesteld |
+| [0006](0006-monorepo.md) | Monorepo | Voorgesteld |
