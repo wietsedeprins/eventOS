@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Auth;
 
+use EventOS\Modules\Audit\Models\AuditLog;
 use EventOS\Modules\Identity\Database\Factories\UserFactory;
 use EventOS\Modules\Identity\Models\User;
 use Illuminate\Support\Facades\DB;
@@ -73,6 +74,8 @@ class SpaSessionTest extends TestCase
 
         $this->nextRequest($session)->postJson(self::API.'/auth/logout')->assertNoContent();
         $this->assertDatabaseMissing('sessions', ['user_id' => $user->id]);
+        // The audit entry is attributed to the user, even though the session is already gone.
+        $this->assertDatabaseHas(AuditLog::class, ['action' => 'auth.logout', 'actor_type' => 'user', 'actor_user_id' => $user->id]);
 
         $this->nextRequest($session)->getJson(self::API.'/me')->assertUnauthorized();
     }

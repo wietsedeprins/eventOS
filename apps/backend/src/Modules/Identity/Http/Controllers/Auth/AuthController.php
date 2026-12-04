@@ -94,7 +94,8 @@ final class AuthController
             $this->signIn->end($request);
         }
 
-        $this->audit->record('auth.logout', $user, [], false);
+        // Pass the actor explicitly: after a session logout the request no longer has a user.
+        $this->audit->record('auth.logout', $user, [], false, $user);
 
         return response()->noContent();
     }
