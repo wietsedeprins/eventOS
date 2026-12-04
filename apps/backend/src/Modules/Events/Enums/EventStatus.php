@@ -17,7 +17,7 @@ enum EventStatus: string
     public function allowedTransitions(): array
     {
         return match ($this) {
-            self::Draft => [self::Published, self::Cancelled],
+            self::Draft => [self::Published, self::Cancelled, self::Archived],
             self::Published => [self::Draft, self::Live, self::Cancelled],
             self::Live => [self::Closed],
             self::Closed => [self::Archived],

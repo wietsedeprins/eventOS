@@ -9,6 +9,8 @@ use EventOS\Modules\Events\Models\Event;
 use EventOS\Modules\Events\Policies\EventPolicy;
 use EventOS\Modules\Identity\Console\GrantPlatformAdminCommand;
 use EventOS\Modules\Identity\Console\SyncRolesCommand;
+use EventOS\Modules\Platform\Console\DemoCommand;
+use EventOS\Modules\Platform\PlatformSettings;
 use EventOS\Modules\Tenancy\Events\OrganizationCreated;
 use EventOS\Modules\Tenancy\Models\Invitation;
 use EventOS\Modules\Tenancy\Models\Membership;
@@ -30,7 +32,7 @@ use Illuminate\Validation\Rules\Password;
 /** Wires all EventOS modules into the Laravel application. */
 final class EventOSServiceProvider extends ServiceProvider
 {
-    private const MODULES = ['Audit', 'Identity', 'Tenancy', 'Events', 'Billing'];
+    private const MODULES = ['Audit', 'Identity', 'Tenancy', 'Events', 'Billing', 'Platform'];
 
     private const UUID_PATTERN = '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}';
 
@@ -38,6 +40,7 @@ final class EventOSServiceProvider extends ServiceProvider
     {
         // Scoped: reset after every request / queued job (Octane- and worker-safe).
         $this->app->scoped(TenantContext::class);
+        $this->app->singleton(PlatformSettings::class);
     }
 
     public function boot(): void
@@ -47,7 +50,7 @@ final class EventOSServiceProvider extends ServiceProvider
         }
 
         if ($this->app->runningInConsole()) {
-            $this->commands([SyncRolesCommand::class, GrantPlatformAdminCommand::class]);
+            $this->commands([SyncRolesCommand::class, GrantPlatformAdminCommand::class, DemoCommand::class]);
         }
 
         Model::shouldBeStrict(! $this->app->isProduction());

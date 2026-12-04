@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace EventOS\Modules\Identity\Http\Controllers;
 
 use EventOS\Modules\Audit\AuditLogger;
+use EventOS\Modules\Identity\Authorization\CredentialRevoker;
 use EventOS\Modules\Identity\Http\Requests\ChangePasswordRequest;
 use EventOS\Modules\Identity\Http\Requests\UpdateProfileRequest;
 use EventOS\Modules\Identity\Http\Resources\UserResource;
@@ -38,18 +39,19 @@ final class MeController
         return UserResource::make($user);
     }
 
-    /** Changing the password revokes every other token of the user. */
-    public function changePassword(ChangePasswordRequest $request, AuditLogger $audit): Response
+    /** Changing the password revokes every other token and session of the user. */
+    public function changePassword(ChangePasswordRequest $request, AuditLogger $audit, CredentialRevoker $revoker): Response
     {
         /** @var User $user */
         $user = $request->user();
         $current = $user->currentAccessToken();
 
-        DB::transaction(function () use ($request, $user, $current, $audit): void {
+        DB::transaction(function () use ($request, $user, $current, $audit, $revoker): void {
             $user->forceFill(['password' => $request->string('password')->value()])->save();
-            $user->tokens()
-                ->when($current instanceof PersonalAccessToken, fn ($q) => $q->whereKeyNot($current->getKey()))
-                ->delete();
+            // Keep only the credential used for this request (token or SPA session).
+            $sessionId = $request->hasSession() ? $request->session()->getId() : null;
+            $tokenId = $current instanceof PersonalAccessToken ? $current->getKey() : null;
+            $revoker->revokeAll($user, $sessionId, $tokenId);
             $audit->record('auth.password_changed', $user, [], false);
         });
 

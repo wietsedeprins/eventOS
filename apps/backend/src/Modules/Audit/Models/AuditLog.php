@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 namespace EventOS\Modules\Audit\Models;
 
+use EventOS\Modules\Identity\Models\User;
+use EventOS\Modules\Tenancy\Models\Organization;
 use EventOS\Shared\Models\HasPublicUuid;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Carbon;
 use LogicException;
 
@@ -44,5 +47,17 @@ class AuditLog extends Model
     {
         static::updating(fn () => throw new LogicException('Audit logs are append-only.'));
         static::deleting(fn () => throw new LogicException('Audit logs are append-only.'));
+    }
+
+    /** @return BelongsTo<User, $this> */
+    public function actorUser(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'actor_user_id');
+    }
+
+    /** @return BelongsTo<Organization, $this> */
+    public function organization(): BelongsTo
+    {
+        return $this->belongsTo(Organization::class);
     }
 }

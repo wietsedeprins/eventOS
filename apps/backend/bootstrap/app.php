@@ -22,6 +22,10 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->prepend([AssignRequestId::class, SecurityHeaders::class]);
 
+        // First-party SPAs (organizer portal, platform admin) authenticate with a session
+        // cookie + CSRF token (Sanctum stateful). Other clients keep using bearer tokens.
+        $middleware->statefulApi();
+
         $middleware->alias([
             'active' => EnsureUserIsActive::class,
             'tenant' => ResolveOrganization::class,

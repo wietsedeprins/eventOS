@@ -36,7 +36,8 @@ class StatusTransitionTest extends TestCase
     public static function eventTransitions(): array
     {
         return [
-            ['draft', 'published', true], ['draft', 'cancelled', true], ['draft', 'live', false],
+            ['draft', 'published', true], ['draft', 'cancelled', true], ['draft', 'live', false], ['draft', 'archived', true],
+            ['published', 'archived', false], ['live', 'archived', false],
             ['published', 'draft', true], ['published', 'live', true], ['published', 'cancelled', true],
             ['live', 'closed', true], ['live', 'draft', false], ['live', 'cancelled', false],
             ['closed', 'archived', true], ['closed', 'live', false],

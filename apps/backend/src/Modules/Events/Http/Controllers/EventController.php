@@ -33,10 +33,20 @@ final class EventController
 
     public function index(Request $request, Organization $organization, EventAccess $access): AnonymousResourceCollection
     {
-        $request->validate(['status' => ['sometimes', Rule::enum(EventStatus::class)]]);
+        $request->validate([
+            'status' => ['sometimes', Rule::enum(EventStatus::class)],
+            'search' => ['sometimes', 'string', 'max:100'],
+            'include_archived' => ['sometimes', 'boolean'],
+        ]);
 
         $events = $access->visibleEvents($this->tenant->membership())
             ->when($request->filled('status'), fn ($q) => $q->where('status', $request->string('status')->value()))
+            // Archived events are hidden by default, unless asked for explicitly.
+            ->when(! $request->filled('status') && ! $request->boolean('include_archived'), fn ($q) => $q->where('status', '!=', EventStatus::Archived->value))
+            ->when($request->filled('search'), function ($q) use ($request): void {
+                $term = '%'.addcslashes($request->string('search')->value(), '%_\\').'%';
+                $q->where(fn ($q) => $q->where('name', 'like', $term)->orWhere('venue', 'like', $term)->orWhere('city', 'like', $term));
+            })
             ->orderByDesc('starts_at')
             ->orderByDesc('id')
             ->cursorPaginate(min((int) $request->integer('limit', 50), 200));

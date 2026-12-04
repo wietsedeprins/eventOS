@@ -69,6 +69,12 @@ class User extends Authenticatable
         return $this->hasMany(Membership::class);
     }
 
+    /** "Remember me" cookies are not supported: sessions expire, tokens are short-lived. */
+    public function getRememberTokenName(): string
+    {
+        return '';
+    }
+
     public function isActive(): bool
     {
         return $this->status === UserStatus::Active;

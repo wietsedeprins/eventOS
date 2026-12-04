@@ -19,12 +19,25 @@ final class EventResource extends JsonResource
             'slug' => $this->slug,
             'description' => $this->description,
             'venue' => $this->venue,
+            'location' => [
+                'venue' => $this->venue,
+                'address_line' => $this->address_line,
+                'postal_code' => $this->postal_code,
+                'city' => $this->city,
+                'country' => $this->country,
+                'latitude' => $this->latitude,
+                'longitude' => $this->longitude,
+            ],
             'starts_at' => $this->starts_at->toIso8601ZuluString(),
             'ends_at' => $this->ends_at->toIso8601ZuluString(),
             'timezone' => $this->timezone,
             'currency' => $this->currency,
             'status' => $this->status->value,
+            'is_editable' => $this->status->isEditable(),
+            'allowed_transitions' => array_map(fn ($s) => $s->value, $this->status->allowedTransitions()),
             'status_changed_at' => $this->status_changed_at?->toIso8601ZuluString(),
+            // Only eager-loaded on the Platform Admin boundary (cross-tenant listings).
+            'organization' => $this->whenLoaded('organization', fn () => ['id' => $this->organization->uuid, 'name' => $this->organization->name]),
             'created_at' => $this->created_at->toIso8601ZuluString(),
         ];
     }

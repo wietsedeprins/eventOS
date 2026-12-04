@@ -8,6 +8,7 @@ use EventOS\Modules\Events\Models\EventUser;
 use EventOS\Modules\Identity\Authorization\SystemRoles;
 use EventOS\Modules\Identity\Models\Role;
 use EventOS\Modules\Identity\Models\User;
+use EventOS\Modules\Tenancy\Models\Branding;
 use EventOS\Modules\Tenancy\Models\Invitation;
 use EventOS\Modules\Tenancy\Models\Membership;
 use EventOS\Modules\Tenancy\Models\Organization;
@@ -56,6 +57,8 @@ class TenantIsolationTest extends TestCase
             'expires_at' => now()->addDays(7),
         ]));
 
+        $this->tenant()->runAs($org, fn () => Branding::query()->create(['display_name' => "{$name} Brand", 'primary_color' => '#111111']));
+
         return [
             'org' => $org, 'admin' => $admin, 'staff' => $staff, 'event' => $event,
             'membership' => $this->membershipOf($org, $staff), 'invitation' => $invitation, 'assignment' => $assignment,
@@ -87,7 +90,7 @@ class TenantIsolationTest extends TestCase
     private function payloadFor(RouteDefinition $route): array
     {
         return [
-            'name' => 'Overgenomen', 'country' => 'BE', 'status' => 'published', 'role' => SystemRoles::EVENT_STAFF,
+            'name' => 'Overgenomen', 'country' => 'BE', 'display_name' => 'Overgenomen', 'primary_color' => '#FF0000', 'status' => 'published', 'role' => SystemRoles::EVENT_STAFF,
             'email' => 'attacker@example.com', 'user' => $this->b['staff']->uuid,
             'starts_at' => '2027-01-01T00:00:00Z', 'ends_at' => '2027-01-02T00:00:00Z',
         ];
@@ -104,6 +107,8 @@ class TenantIsolationTest extends TestCase
         $this->assertNull(Invitation::acrossTenants()->find($a['invitation']->id)->revoked_at);
         $this->assertTrue(EventUser::acrossTenants()->whereKey($a['assignment']->id)->exists());
         $this->assertSame(1, Event::acrossTenants()->where('organization_id', $a['org']->id)->count());
+        $branding = Branding::acrossTenants()->where('organization_id', $a['org']->id)->sole();
+        $this->assertSame(['Victim Brand', '#111111', null], [$branding->display_name, $branding->primary_color, $branding->logo_path]);
         $this->assertSame(0, AuditLog::query()->where('organization_id', $a['org']->id)->where('actor_user_id', $this->b['admin']->id)->count());
     }
 
@@ -197,7 +202,7 @@ class TenantIsolationTest extends TestCase
             $this->a['invitation']->uuid, $this->a['assignment']->uuid, $this->a['admin']->uuid, $this->a['staff']->uuid,
         ];
 
-        foreach (['members', 'events', 'invitations', 'audit-logs', 'roles', 'subscription', '', "events/{$this->b['event']->uuid}/members"] as $path) {
+        foreach (['members', 'events', 'invitations', 'audit-logs', 'roles', 'subscription', 'dashboard', 'branding', '', "events/{$this->b['event']->uuid}/members"] as $path) {
             $body = $this->getJson($this->orgUrl($this->b['org'], $path))->assertOk()->getContent();
 
             foreach ($victimIds as $id) {

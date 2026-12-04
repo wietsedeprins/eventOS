@@ -19,7 +19,7 @@ final class AuditLogController
     {
         Gate::authorize('viewAuditLog', $organization);
 
-        return $this->paginate($request, AuditLog::query()->where('organization_id', $organization->id));
+        return $this->paginate($request, AuditLog::query()->with('actorUser')->where('organization_id', $organization->id));
     }
 
     /** Platform Admin: the full, cross-tenant audit trail. */
@@ -27,7 +27,7 @@ final class AuditLogController
     {
         $request->validate(['organization' => ['sometimes', 'uuid']]);
 
-        $query = AuditLog::query()->when(
+        $query = AuditLog::query()->with(['actorUser', 'organization'])->when(
             $request->filled('organization'),
             fn (Builder $q) => $q->whereIn('organization_id', Organization::query()->select('id')->where('uuid', $request->string('organization')->value())),
         );

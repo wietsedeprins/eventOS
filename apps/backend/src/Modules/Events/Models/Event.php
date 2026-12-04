@@ -22,6 +22,12 @@ use Illuminate\Support\Carbon;
  * @property string $slug
  * @property string|null $description
  * @property string|null $venue
+ * @property string|null $address_line
+ * @property string|null $postal_code
+ * @property string|null $city
+ * @property string|null $country
+ * @property float|null $latitude
+ * @property float|null $longitude
  * @property Carbon $starts_at
  * @property Carbon $ends_at
  * @property string $timezone
@@ -36,7 +42,10 @@ class Event extends Model
     /** @use HasFactory<EventFactory> */
     use BelongsToOrganization, HasFactory, HasPublicUuid, SoftDeletes;
 
-    protected $fillable = ['name', 'slug', 'description', 'venue', 'starts_at', 'ends_at', 'timezone', 'currency'];
+    protected $fillable = [
+        'name', 'slug', 'description', 'venue', 'address_line', 'postal_code', 'city', 'country',
+        'latitude', 'longitude', 'starts_at', 'ends_at', 'timezone', 'currency',
+    ];
 
     protected $attributes = ['status' => 'draft'];
 
@@ -46,6 +55,8 @@ class Event extends Model
             'starts_at' => 'immutable_datetime',
             'ends_at' => 'immutable_datetime',
             'status' => EventStatus::class,
+            'latitude' => 'float',
+            'longitude' => 'float',
             'status_changed_at' => 'datetime',
         ];
     }

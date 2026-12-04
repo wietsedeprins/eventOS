@@ -15,13 +15,19 @@ use EventOS\Modules\Audit\Http\Controllers\AuditLogController;
 use EventOS\Modules\Billing\Http\Controllers\Admin\AdminPlanController;
 use EventOS\Modules\Billing\Http\Controllers\Admin\AdminSubscriptionController;
 use EventOS\Modules\Billing\Http\Controllers\SubscriptionController;
+use EventOS\Modules\Events\Http\Controllers\Admin\AdminEventController;
 use EventOS\Modules\Events\Http\Controllers\EventController;
 use EventOS\Modules\Events\Http\Controllers\EventMemberController;
 use EventOS\Modules\Identity\Http\Controllers\Admin\AdminUserController;
 use EventOS\Modules\Identity\Http\Controllers\Auth\AuthController;
 use EventOS\Modules\Identity\Http\Controllers\Auth\PasswordResetController;
 use EventOS\Modules\Identity\Http\Controllers\MeController;
+use EventOS\Modules\Platform\Http\Controllers\Admin\AdminSettingsController;
+use EventOS\Modules\Platform\Http\Controllers\Admin\AdminStatsController;
+use EventOS\Modules\Platform\Http\Controllers\PlatformInfoController;
 use EventOS\Modules\Tenancy\Http\Controllers\Admin\AdminOrganizationController;
+use EventOS\Modules\Tenancy\Http\Controllers\BrandingController;
+use EventOS\Modules\Tenancy\Http\Controllers\DashboardController;
 use EventOS\Modules\Tenancy\Http\Controllers\InvitationController;
 use EventOS\Modules\Tenancy\Http\Controllers\MemberController;
 use EventOS\Modules\Tenancy\Http\Controllers\OrganizationController;
@@ -42,6 +48,9 @@ Route::prefix('v1')->middleware('throttle:api')->group(function (): void {
             Route::post('logout-all', [AuthController::class, 'logoutAll'])->name('logout-all');
         });
     });
+
+    // --- Public platform information (name, registration enabled, announcement) ---
+    Route::get('platform', PlatformInfoController::class)->name('platform');
 
     // --- Invitations (public, token is the credential) ---------------------------
     Route::prefix('invitations')->name('invitations.')->middleware('throttle:invitations')->group(function (): void {
@@ -64,6 +73,13 @@ Route::prefix('v1')->middleware('throttle:api')->group(function (): void {
         Route::prefix('organizations/{organization}')->middleware('tenant')->name('organizations.')->group(function (): void {
             Route::get('/', [OrganizationController::class, 'show'])->name('show');
             Route::patch('/', [OrganizationController::class, 'update'])->name('update');
+
+            Route::get('dashboard', DashboardController::class)->name('dashboard');
+
+            Route::get('branding', [BrandingController::class, 'show'])->name('branding.show');
+            Route::patch('branding', [BrandingController::class, 'update'])->name('branding.update');
+            Route::post('branding/logo', [BrandingController::class, 'uploadLogo'])->name('branding.logo.store');
+            Route::delete('branding/logo', [BrandingController::class, 'deleteLogo'])->name('branding.logo.destroy');
 
             Route::get('roles', [RoleController::class, 'index'])->name('roles.index');
 
@@ -93,6 +109,13 @@ Route::prefix('v1')->middleware('throttle:api')->group(function (): void {
 
         // --- Platform Admin boundary ----------------------------------------------
         Route::prefix('admin')->middleware('platform.admin')->name('admin.')->group(function (): void {
+            Route::get('stats', AdminStatsController::class)->name('stats');
+            Route::get('settings', [AdminSettingsController::class, 'show'])->name('settings.show');
+            Route::patch('settings', [AdminSettingsController::class, 'update'])->name('settings.update');
+
+            Route::get('events', [AdminEventController::class, 'index'])->name('events.index');
+            Route::get('subscriptions', [AdminSubscriptionController::class, 'all'])->name('subscriptions.index');
+
             Route::get('organizations', [AdminOrganizationController::class, 'index'])->name('organizations.index');
             Route::post('organizations', [AdminOrganizationController::class, 'store'])->name('organizations.store');
             Route::get('organizations/{organization}', [AdminOrganizationController::class, 'show'])->name('organizations.show');
