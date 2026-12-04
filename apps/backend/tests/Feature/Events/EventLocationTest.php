@@ -3,6 +3,7 @@
 namespace Tests\Feature\Events;
 
 use EventOS\Modules\Events\Enums\EventStatus;
+use EventOS\Modules\Identity\Authorization\SystemRoles;
 use Tests\TestCase;
 
 class EventLocationTest extends TestCase
@@ -73,5 +74,21 @@ class EventLocationTest extends TestCase
         $this->getJson($this->orgUrl($org, 'events?search=jazz'))->assertJsonCount(1, 'data')->assertJsonPath('data.0.name', 'Jazz in het park');
         $this->getJson($this->orgUrl($org, 'events?search=werchter'))->assertJsonCount(1, 'data');
         $this->getJson($this->orgUrl($org, 'events?search=%25'))->assertJsonCount(0, 'data');
+    }
+
+    public function test_event_detail_lists_the_abilities_of_the_current_user(): void
+    {
+        $org = $this->organization();
+        $event = $this->event($org);
+        $manager = $this->member($org, SystemRoles::STAFF);
+        $this->assign($event, $manager, SystemRoles::EVENT_EVENT_MANAGER);
+
+        $this->actingAsUser($manager)->getJson($this->orgUrl($org, "events/{$event->uuid}"))
+            ->assertOk()
+            ->assertJsonPath('data.abilities', [
+                'update' => true, 'change_status' => true, 'delete' => false, 'view_members' => true, 'manage_members' => true,
+            ]);
+
+        $this->getJson($this->orgUrl($org, 'events'))->assertJsonMissingPath('data.0.abilities');
     }
 }

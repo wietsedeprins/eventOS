@@ -24,3 +24,9 @@ dist/
 .dart_tool/
 build/
 *.g.dart.tmp
+
+# Web tooling
+*.tsbuildinfo
+coverage/
+test-results/
+playwright-report/

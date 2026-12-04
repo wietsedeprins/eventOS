@@ -1,0 +1,5 @@
+@import 'tailwindcss';
+@import '@eventos/web-ui/theme.css';
+
+/* Tailwind scans the shared component library too. */
+@source '../../../packages/web-ui/src';

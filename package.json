@@ -1,0 +1,17 @@
+{
+  "name": "eventos",
+  "private": true,
+  "description": "EventOS web workspace (Vue 3 SPAs and shared packages)",
+  "packageManager": "pnpm@10.28.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev:portal": "pnpm --filter @eventos/organizer-portal dev",
+    "dev:admin": "pnpm --filter @eventos/platform-admin dev",
+    "build": "pnpm -r --filter ./apps/** build",
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm -r test",
+    "e2e": "pnpm --filter @eventos/e2e test"
+  }
+}

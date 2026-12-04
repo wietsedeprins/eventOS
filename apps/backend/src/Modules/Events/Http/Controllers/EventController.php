@@ -72,14 +72,14 @@ final class EventController
             return $event;
         });
 
-        return EventResource::make($event->refresh())->response()->setStatusCode(201);
+        return EventResource::detailed($event->refresh())->response()->setStatusCode(201);
     }
 
     public function show(Organization $organization, Event $event): EventResource
     {
         Gate::authorize('view', $event);
 
-        return EventResource::make($event);
+        return EventResource::detailed($event);
     }
 
     public function update(UpdateEventRequest $request, Organization $organization, Event $event): EventResource
@@ -97,7 +97,7 @@ final class EventController
             }
         });
 
-        return EventResource::make($event);
+        return EventResource::detailed($event);
     }
 
     public function changeStatus(ChangeEventStatusRequest $request, Organization $organization, Event $event): EventResource
@@ -122,7 +122,7 @@ final class EventController
             return $locked;
         });
 
-        return EventResource::make($event);
+        return EventResource::detailed($event);
     }
 
     public function destroy(Organization $organization, Event $event): Response

@@ -7,10 +7,22 @@ namespace EventOS\Modules\Events\Http\Resources;
 use EventOS\Modules\Events\Models\Event;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
+use Illuminate\Support\Facades\Gate;
 
 /** @mixin Event */
 final class EventResource extends JsonResource
 {
+    private bool $withAbilities = false;
+
+    /** Single-event responses include what the current user may do with it (for the UI only; the API checks again). */
+    public static function detailed(Event $event): self
+    {
+        $resource = new self($event);
+        $resource->withAbilities = true;
+
+        return $resource;
+    }
+
     public function toArray(Request $request): array
     {
         return [
@@ -38,6 +50,13 @@ final class EventResource extends JsonResource
             'status_changed_at' => $this->status_changed_at?->toIso8601ZuluString(),
             // Only eager-loaded on the Platform Admin boundary (cross-tenant listings).
             'organization' => $this->whenLoaded('organization', fn () => ['id' => $this->organization->uuid, 'name' => $this->organization->name]),
+            'abilities' => $this->when($this->withAbilities && $request->user() !== null, fn () => [
+                'update' => Gate::allows('update', $this->resource),
+                'change_status' => Gate::allows('changeStatus', $this->resource),
+                'delete' => Gate::allows('delete', $this->resource),
+                'view_members' => Gate::allows('viewMembers', $this->resource),
+                'manage_members' => Gate::allows('manageMembers', $this->resource),
+            ]),
             'created_at' => $this->created_at->toIso8601ZuluString(),
         ];
     }

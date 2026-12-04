@@ -1,0 +1,30 @@
+/*
+ * EventOS design tokens for Tailwind CSS v4.
+ *
+ * White-label branding: the organizer's colors are applied at runtime as CSS custom
+ * properties (--brand-primary, --brand-accent, ...) by applyBrand() from @eventos/web-core.
+ * Only validated #RRGGBB values ever reach these variables – no custom CSS.
+ */
+@theme inline {
+  --color-brand: var(--brand-primary, #4f46e5);
+  --color-brand-contrast: var(--brand-primary-contrast, #ffffff);
+  --color-accent: var(--brand-accent, #0ea5e9);
+  --color-accent-contrast: var(--brand-accent-contrast, #111827);
+  --font-sans: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+}
+
+@layer base {
+  html {
+    color-scheme: light;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  body {
+    @apply bg-slate-50 text-slate-900;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-brand);
+    outline-offset: 2px;
+  }
+}
