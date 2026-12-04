@@ -3,3 +3,4 @@ packages:
   - packages/web-ui
   - apps/organizer-portal
   - apps/platform-admin
+  - e2e

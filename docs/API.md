@@ -4,6 +4,8 @@
 
 > **Sprint 1:** de grenzen *auth*, *me*, *organizer* en *admin* zijn gebouwd. Overzicht van de effectieve endpoints: [apps/backend/README.md](../apps/backend/README.md#endpoints-v1).
 
+> **Sprint 2:** de Vue-SPA's (Organizer Portal, Platform Admin) gebruiken een **SPA-sessie** (Sanctum stateful: HttpOnly-cookie + CSRF via `/sanctum/csrf-cookie` en `X-XSRF-TOKEN`). Andere clients blijven bearer tokens gebruiken. Nieuw: `GET /platform`, `organizations/{org}/dashboard`, `…/branding` (+ `branding/logo`), eventlocatie en `abilities` op eventdetail, en in de admin-grens `stats`, `settings`, `events`, `subscriptions`.
+
 ## 1. Principes
 
 - **Contract-first**: elke grens heeft een OpenAPI-spec in `packages/api-contracts/<grens>.yaml`. Clients (TS en Dart) worden gegenereerd; de backend wordt in CI getest tegen de spec.
@@ -19,8 +21,8 @@
 |---|---|---|---|---|
 | Public | `/api/v1/public` | Iedereen (app-bootstrap, branding, eventinfo) | Geen; rate-limited | `api.<domein>` |
 | Visitor | `/api/v1/visitor` | Visitor App | Sanctum bearer token, gebonden aan `visitor_device` | `api.<domein>` |
-| Organizer | `/api/v1/organizations/{organization}` | Organizer Portal | Sanctum bearer token (Sprint 1); SPA-cookie + MFA gepland; lidmaatschap + permissies | `api.<domein>` of white-label host |
-| Admin | `/api/v1/admin` | Platform Admin | Aparte guard `platform`, WebAuthn verplicht, IP-allowlist | `admin-api.<domein>` (aparte vhost) |
+| Organizer | `/api/v1/organizations/{organization}` | Organizer Portal | SPA-sessie (HttpOnly-cookie + CSRF, Sprint 2) of Sanctum bearer token; MFA gepland; lidmaatschap + permissies | `api.<domein>` of white-label host |
+| Admin | `/api/v1/admin` | Platform Admin | Sprint 2: SPA-sessie + middleware `platform.admin` (404 voor niet-beheerders) + IP-allowlist. Gepland: aparte guard `platform`, WebAuthn verplicht | `admin-api.<domein>` (aparte vhost) |
 | Device | `/api/v1/device` | POS App (direct online), Local Server | Device access token + per-request ES256-signatuur | `device.<domein>` |
 | Sync | `/api/v1/sync` | Local Server (mTLS), POS App (signatuur) | mTLS-clientcertificaat of device-signatuur | `device.<domein>` |
 | Integrations | `/api/v1/integrations` | Tenant back-ends | API-key met scopes | `api.<domein>` |
@@ -111,7 +113,7 @@ Doel: een request dat herhaald wordt (netwerkfout, retry, dubbele tik) heeft exa
 
 | Principal | Mechanisme | Levensduur |
 |---|---|---|
-| Organizer-gebruiker | Sprint 1: Sanctum bearer token (12 u, intrekbaar, alle tokens ingetrokken bij wachtwoordherstel). Gepland: SPA-sessie (HttpOnly cookie) + CSRF en verplichte MFA voor rollen met financiële rechten | Token 12 u |
+| Organizer-gebruiker | Sprint 2: SPA-sessie (HttpOnly-cookie, `SameSite=Lax`) + CSRF in het portaal; Sanctum bearer token (12 u) voor andere clients. Wachtwoordherstel, wachtwoordwijziging en deactivatie trekken alle tokens én sessies in. Gepland: verplichte MFA voor rollen met financiële rechten | Sessie 2 u idle, token 12 u |
 | Platform-staf | Aparte guard + aparte cookie-naam/domein, WebAuthn verplicht, IP-allowlist/VPN | Sessie 8 u, idle 30 min |
 | Bezoeker | Access token (15 min) + refresh token (roterend, 60 dagen), gebonden aan `visitor_device` | — |
 | Toestel (POS) | Device access token (24 u) verkregen met device-sleutel; elke request ondertekend (`Signature-Input`/`Signature`, RFC 9421, ES256) | Sleutel tot revocatie |

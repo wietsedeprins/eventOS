@@ -4,6 +4,8 @@
 
 > **Sprint 1:** gebouwd met `organizations` als tenant en `organization_id` als tenant-kolom. Implementatie: `apps/backend/src/Shared/Tenancy` en `apps/backend/src/Modules/Tenancy`. De lagen 1–6 en 9 uit §2.1 zijn geïmplementeerd en getest; 7 (cache-prefix) en 8 (bestandsopslag) volgen zodra cache/bestanden tenant-data bevatten; 10 (statische analyse) staat nog open.
 
+> **Sprint 2:** laag 8 (bestandsopslag) is in gebruik voor organisatielogo's: `tenants/{organization_uuid}/branding/logo-{random}.png`. Logo's zijn bewust publiek (ze verschijnen in de bezoekersapp), worden server-side opnieuw gecodeerd naar PNG (max. 512 px, geen metadata of ingesloten code) en het vorige bestand wordt verwijderd. Private tenant-bestanden volgen later met signed URLs. White-label **niveau portaal** is gebouwd: `organization_brandings` (weergavenaam, primaire en accentkleur, logo) en het Organizer Portal zet per geselecteerde organisatie de CSS-variabelen, met automatisch leesbare tekstkleur (WCAG-contrast). Branding, dashboard en locatievelden vallen onder de automatische isolatietest; daarnaast controleren e2e-tests in de browser dat een andere organisatie 404 krijgt.
+
 ## 1. Tenant-hiërarchie
 
 ```mermaid

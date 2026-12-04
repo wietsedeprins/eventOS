@@ -1,0 +1,74 @@
+name: frontend
+
+on:
+  push:
+    paths: ['apps/organizer-portal/**', 'apps/platform-admin/**', 'packages/web-*/**', 'e2e/**', 'package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', 'tsconfig.base.json', '.github/workflows/frontend.yml']
+  pull_request:
+    paths: ['apps/organizer-portal/**', 'apps/platform-admin/**', 'packages/web-*/**', 'e2e/**', 'package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', 'tsconfig.base.json', '.github/workflows/frontend.yml']
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm build
+
+  e2e:
+    runs-on: ubuntu-24.04
+    needs: build
+    services:
+      mariadb:
+        image: mariadb:11.4
+        env:
+          MARIADB_DATABASE: eventos
+          MARIADB_USER: eventos
+          MARIADB_PASSWORD: secret
+          MARIADB_ROOT_PASSWORD: root
+        ports: ['3306:3306']
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=5s --health-retries=20
+    env:
+      DB_DATABASE: eventos
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: pdo_mysql, intl, bcmath, gd
+          coverage: none
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: Backend with demo data
+        working-directory: apps/backend
+        run: |
+          composer install --no-interaction --prefer-dist
+          cp .env.example .env && php artisan key:generate
+          php artisan migrate --force --seed
+          php artisan storage:link
+          php artisan eventos:demo
+          php artisan serve --host=127.0.0.1 --port=8000 > /tmp/backend.log 2>&1 &
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @eventos/e2e exec playwright install --with-deps chromium
+      - run: pnpm e2e
+        env:
+          CI: '1'
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-report
+          path: |
+            e2e/playwright-report
+            e2e/test-results
+            /tmp/backend.log

@@ -9,9 +9,9 @@
   "scripts": {
     "dev:portal": "pnpm --filter @eventos/organizer-portal dev",
     "dev:admin": "pnpm --filter @eventos/platform-admin dev",
-    "build": "pnpm -r --filter ./apps/** build",
+    "build": "pnpm -r --filter \"./apps/*\" build",
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test",
-    "e2e": "pnpm --filter @eventos/e2e test"
+    "e2e": "pnpm --filter @eventos/e2e e2e"
   }
 }

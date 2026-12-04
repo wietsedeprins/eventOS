@@ -30,7 +30,8 @@ provide(eventContextKey, { event: current, reload, replace: (e) => (current.valu
 const tabs = computed(() => {
   const p = { org: props.org, event: props.event }
   const list = [{ label: 'Overzicht', to: { name: 'event', params: p }, exact: true }]
-  if (current.value?.abilities?.update) list.push({ label: 'Bewerken', to: { name: 'event-edit', params: p }, exact: true })
+  // Closed, cancelled and archived events can no longer be changed: no edit tab then.
+  if (current.value?.abilities?.update && current.value.is_editable) list.push({ label: 'Bewerken', to: { name: 'event-edit', params: p }, exact: true })
   if (current.value?.abilities?.view_members) list.push({ label: 'Team', to: { name: 'event-team', params: p }, exact: true })
   return list
 })

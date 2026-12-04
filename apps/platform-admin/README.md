@@ -1,18 +1,27 @@
 # Platform Admin
 
-Vue 3 + TypeScript + Tailwind CSS v4 SPA for EventOS staff: platform statistics, organizations (create, activate, suspend, close, change plan), users (memberships, deactivate/reactivate), subscriptions and plans, events across all tenants, the audit log and platform settings.
+Vue 3 + TypeScript + Tailwind CSS SPA voor EventOS-beheerders.
+
+- **Dashboard:** platformstatistieken, groei per week, abonnementen per plan, organisaties die op activatie wachten, recente activiteit
+- **Organisaties:** zoeken en filteren, aanmaken met uitnodiging voor de eigenaar, detail met leden, beheerders, branding en evenementen, **activeren / opschorten / sluiten** (met verplichte reden), plan wijzigen
+- **Gebruikers:** zoeken en filteren, lidmaatschappen, deactiveren/heractiveren met reden (meldt de gebruiker overal af)
+- **Abonnementen en plannen**, **evenementen** van alle organisaties (alleen lezen), **auditlog** met details, **platforminstellingen**
 
 ```bash
 pnpm dev:admin
 ```
 
-Runs on http://localhost:5174 with the same Vite proxy as the Organizer Portal (`/api`, `/sanctum`, `/storage` → `EVENTOS_API_URL`, default `http://127.0.0.1:8000`).
+Draait op http://localhost:5174 met dezelfde proxy als het Organizer Portal.
 
-Security:
+Beveiliging:
 
-- Only accounts with `is_platform_admin` get past the login screen. Any other account is signed out right away.
-- The API is the real boundary: every `/api/v1/admin/*` route answers **404** to non-admins and to addresses outside `EVENTOS_ADMIN_IP_ALLOWLIST`.
-- Platform admins are granted only through the console (`php artisan eventos:platform-admin`), never through this UI.
-- Every change (status, plan, settings, user status) needs a reason where relevant and is written to the append-only audit log.
+- Alleen accounts met `is_platform_admin` komen voorbij het aanmeldscherm; andere accounts worden meteen weer afgemeld.
+- De API is de echte grens: elke route onder `/api/v1/admin/*` antwoordt **404** aan niet-beheerders en aan adressen buiten `EVENTOS_ADMIN_IP_ALLOWLIST`.
+- Platformbeheerders worden alleen via de console toegekend (`php artisan eventos:platform-admin`), nooit via deze UI.
+- Elke wijziging komt in de append-only auditlog.
 
-Demo account (after `php artisan eventos:demo`): `admin@eventos.test` / `EventOS-demo-2027`.
+Demo-account (na `php artisan eventos:demo`): `admin@eventos.test` / `EventOS-demo-2027`.
+
+```bash
+pnpm --filter @eventos/platform-admin test
+```

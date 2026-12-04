@@ -2,7 +2,47 @@
 
 Multi-tenant SaaS-platform voor festivals, sportclubs, verenigingen en evenementen: cashless wallets, POS, native apps en offline betalingen.
 
-> **Status: Sprint 0 – architectuur ter goedkeuring.** Er is nog geen applicatiecode.
+> **Status: Sprint 2 – platformbeheer en organizer portal.** Backend (Laravel 13, multi-tenant), Organizer Portal en Platform Admin (Vue 3, TypeScript, Tailwind CSS) met een werkende demo-organisatie.
+
+## Snel starten
+
+Vereisten: PHP 8.4 met Composer, MariaDB, Node 22+ met pnpm 10.
+
+1. Backend: volg [apps/backend/README.md](apps/backend/README.md) (`composer install`, `.env`, `migrate --seed`, `storage:link`), laad de demo en start de API:
+
+```bash
+cd apps/backend && php artisan eventos:demo && php artisan serve
+```
+
+2. Frontends (in een tweede terminal, vanuit de repository-root):
+
+```bash
+pnpm install
+```
+
+```bash
+pnpm dev:portal
+```
+
+```bash
+pnpm dev:admin
+```
+
+| App | URL | Demo-account (wachtwoord `EventOS-demo-2027`) |
+|---|---|---|
+| Organizer Portal | http://localhost:5173 | `beheerder@zomerklanken.test` (ook `eventmanager@…`, `medewerker@…`, `beheerder@stadsfeesten-noord.test`) |
+| Platform Admin | http://localhost:5174 | `admin@eventos.test` |
+
+## Tests
+
+| Wat | Commando |
+|---|---|
+| Backend (PHPUnit, echte MariaDB) | `cd apps/backend && php artisan test` |
+| Frontend unit tests (Vitest) | `pnpm test` |
+| Typecheck | `pnpm typecheck` |
+| End-to-end (Playwright, tegen backend met demo-data) | `pnpm e2e` |
+
+Zie [e2e/README.md](e2e/README.md) voor de end-to-end tests.
 
 ## Documentatie
 
@@ -24,7 +64,8 @@ Multi-tenant SaaS-platform voor festivals, sportclubs, verenigingen en evenement
 
 ```
 apps/       backend · organizer-portal · platform-admin · visitor-app · pos-app · local-server
-packages/   api-contracts · web-core · web-ui · dart-core · dart-offline
+packages/   api-contracts · web-core (API-client, types, opmaak) · web-ui (Vue-componenten) · dart-core · dart-offline
+e2e/        Playwright end-to-end tests (portal + admin)
 infra/      docker · nginx · compose · scripts
 docs/       architectuur + ADR's
 ```
