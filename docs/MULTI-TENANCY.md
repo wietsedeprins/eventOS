@@ -2,6 +2,8 @@
 
 > Status: **Voorstel Sprint 0** · Eigenaar: module `Tenancy` (M2) + Shared Kernel `TenantContext`
 
+> **Sprint 1:** gebouwd met `organizations` als tenant en `organization_id` als tenant-kolom. Implementatie: `apps/backend/src/Shared/Tenancy` en `apps/backend/src/Modules/Tenancy`. De lagen 1–6 en 9 uit §2.1 zijn geïmplementeerd en getest; 7 (cache-prefix) en 8 (bestandsopslag) volgen zodra cache/bestanden tenant-data bevatten; 10 (statische analyse) staat nog open.
+
 ## 1. Tenant-hiërarchie
 
 ```mermaid
@@ -43,7 +45,7 @@ Bezoekers (`visitors`) hebben een globale identiteit; **wallets zijn altijd tena
 ### 2.1 Verdedigingslagen
 
 1. **Tenant-resolutie** (middleware, vroeg in de request):
-   - Organizer: tenant uit pad `/organizer/tenants/{tenant}` + verificatie van lidmaatschap. White-label host (`portal.festival.example`) moet overeenkomen met dezelfde tenant.
+   - Organizer: tenant uit pad `/organizations/{organization}` + verificatie van lidmaatschap. White-label host (`portal.festival.example`) moet overeenkomen met dezelfde tenant.
    - Visitor: tenant afgeleid uit de opgevraagde wallet/event; de visitor-token zelf is niet tenant-gebonden.
    - Device / Sync: tenant vast gekoppeld aan het toestel / de Local Server (uit de sleutel, niet uit de payload).
    - Integrations: tenant vast gekoppeld aan de API-key.

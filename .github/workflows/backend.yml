@@ -1,0 +1,39 @@
+name: backend
+
+on:
+  push:
+    paths: ['apps/backend/**', '.github/workflows/backend.yml']
+  pull_request:
+    paths: ['apps/backend/**', '.github/workflows/backend.yml']
+
+defaults:
+  run:
+    working-directory: apps/backend
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    services:
+      mariadb:
+        image: mariadb:11.4
+        env:
+          MARIADB_DATABASE: eventos_testing
+          MARIADB_USER: eventos
+          MARIADB_PASSWORD: secret
+          MARIADB_ROOT_PASSWORD: root
+        ports: ['3306:3306']
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=5s --health-retries=20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: pdo_mysql, intl, bcmath, redis
+          coverage: none
+      - run: composer install --no-interaction --prefer-dist
+      - run: composer audit
+      - run: vendor/bin/pint --test
+      - run: cp .env.example .env && php artisan key:generate
+      - run: php artisan test

@@ -2,12 +2,26 @@
 
 > Status: **Voorstel Sprint 0** · MariaDB 11.4 LTS · InnoDB · `utf8mb4_unicode_ci`
 
+## 0. Naamgeving en status (bijgewerkt Sprint 1)
+
+Vanaf Sprint 1 heet de tenant in code en database **organization**. Waar dit document nog "tenant" schrijft, geldt:
+
+| Ontwerpnaam (Sprint 0) | Gebouwd in Sprint 1 |
+|---|---|
+| `tenants` | `organizations` |
+| `tenant_id` | `organization_id` |
+| `memberships` + `membership_roles` | `organization_user` (één organisatierol per lid via `role_id`) + `event_users` (rol per event) |
+| — | `invitations` (token alleen als SHA-256-hash) |
+| `roles.tenant_id` (eigen rollen) | nog niet: alleen systeemrollen (`roles.scope` = `organization` of `event`) |
+
+**Gebouwd in Sprint 1:** `users`, `password_reset_tokens`, `personal_access_tokens`, `roles`, `permissions`, `role_permissions`, `organizations`, `organization_user`, `invitations`, `events`, `event_users`, `plans`, `subscriptions`, `audit_logs`. De rest van dit document is ontwerp voor latere sprints.
+
 ## 1. Conventies
 
 | Onderwerp | Regel |
 |---|---|
 | Primaire sleutel | `id BIGINT UNSIGNED AUTO_INCREMENT` – uitsluitend intern gebruikt (joins, FK's). |
-| Externe identificatie | `uuid BINARY(16)` UUIDv7 (tijd-geordend, index-vriendelijk), `UNIQUE`. Alle API's gebruiken uitsluitend `uuid`. |
+| Externe identificatie | `uuid` UUIDv7 (tijd-geordend, index-vriendelijk), `UNIQUE`, opgeslagen als native MariaDB-type `UUID` (16 bytes). Alle API's gebruiken uitsluitend `uuid`. |
 | Client-gegenereerde ID's | Transacties die op een toestel ontstaan krijgen hun UUIDv7 **op het toestel** (`tx_uuid`). Die is tegelijk idempotency-sleutel. |
 | Tenant-kolom | Elke tenant-gebonden tabel heeft `tenant_id BIGINT UNSIGNED NOT NULL`, geïndexeerd als eerste kolom van samengestelde indexen. |
 | Samengestelde FK's | Verwijzingen tussen tenant-tabellen gebruiken `(tenant_id, x_id)` → `(tenant_id, id)`, zodat een rij nooit naar data van een andere tenant kan wijzen. |
