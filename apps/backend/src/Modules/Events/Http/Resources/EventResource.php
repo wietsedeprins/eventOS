@@ -1,0 +1,31 @@
+<?php
+
+declare(strict_types=1);
+
+namespace EventOS\Modules\Events\Http\Resources;
+
+use EventOS\Modules\Events\Models\Event;
+use Illuminate\Http\Request;
+use Illuminate\Http\Resources\Json\JsonResource;
+
+/** @mixin Event */
+final class EventResource extends JsonResource
+{
+    public function toArray(Request $request): array
+    {
+        return [
+            'id' => $this->uuid,
+            'name' => $this->name,
+            'slug' => $this->slug,
+            'description' => $this->description,
+            'venue' => $this->venue,
+            'starts_at' => $this->starts_at->toIso8601ZuluString(),
+            'ends_at' => $this->ends_at->toIso8601ZuluString(),
+            'timezone' => $this->timezone,
+            'currency' => $this->currency,
+            'status' => $this->status->value,
+            'status_changed_at' => $this->status_changed_at?->toIso8601ZuluString(),
+            'created_at' => $this->created_at->toIso8601ZuluString(),
+        ];
+    }
+}

@@ -214,9 +214,9 @@ Zie §3.3 en [MODULE-DEPENDENCIES.md](MODULE-DEPENDENCIES.md).
 | Module | Entiteiten |
 |---|---|
 | Shared | `outbox_messages`, `idempotency_keys`, `files` |
-| Identity | `users`, `user_mfa_methods`, `visitors`, `visitor_devices`, `roles`, `permissions`, `role_permissions`, `membership_roles`, `api_keys`, `personal_access_tokens`, `login_attempts` |
-| Tenancy | `tenants`, `tenant_domains`, `tenant_brandings`, `tenant_settings`, `memberships`, `visitor_tenant_consents` |
-| Events | `events`, `event_settings`, `sites`, `zones`, `points_of_sale` |
+| Identity | `users`, `user_mfa_methods`, `visitors`, `visitor_devices`, `roles`, `permissions`, `role_permissions`, `api_keys`, `personal_access_tokens`, `password_reset_tokens`, `login_attempts` |
+| Tenancy | `organizations` (= tenant), `organization_user` (lidmaatschap), `invitations`, `tenant_domains`, `tenant_brandings`, `tenant_settings`, `visitor_tenant_consents` |
+| Events | `events`, `event_users`, `event_settings`, `sites`, `zones`, `points_of_sale` |
 | Catalog | `product_categories`, `products`, `price_lists`, `price_list_items`, `menus`, `menu_items`, `vat_rates`, `deposit_types` |
 | Devices | `devices`, `device_enrollments`, `device_keys`, `device_assignments`, `device_heartbeats`, `local_servers`, `config_snapshots` |
 | POS | `pos_operators`, `shifts`, `cash_drawers`, `cash_movements`, `orders`, `order_lines`, `order_payments`, `receipts` |
@@ -358,7 +358,11 @@ Tooling (in Sprint 1 op te zetten): `pnpm` workspaces (TS), `melos` (Dart), `com
 
 ---
 
-## 9. Voorstel scope Sprint 1 (na goedkeuring)
+## 9. Sprintstatus
+
+**Sprint 1 (multi-tenant foundation) – opgeleverd:** zie [apps/backend/README.md](../apps/backend/README.md). Tenant heet in code `organization`.
+
+### Oorspronkelijk voorstel Sprint 1
 
 1. Monorepo-tooling, CI-pipelines, lint/static-analysis, Docker dev-omgeving.
 2. Backend-skelet: Shared Kernel, module-structuur, deptrac-regels.

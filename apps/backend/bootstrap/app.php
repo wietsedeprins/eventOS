@@ -1,0 +1,44 @@
+<?php
+
+use EventOS\Modules\Identity\Http\Middleware\EnsurePlatformAdmin;
+use EventOS\Modules\Identity\Http\Middleware\EnsureUserIsActive;
+use EventOS\Modules\Tenancy\Http\Middleware\ResolveOrganization;
+use EventOS\Shared\Http\Middleware\AssignRequestId;
+use EventOS\Shared\Http\Middleware\SecurityHeaders;
+use EventOS\Shared\Http\ProblemDetails;
+use Illuminate\Foundation\Application;
+use Illuminate\Foundation\Configuration\Exceptions;
+use Illuminate\Foundation\Configuration\Middleware;
+use Illuminate\Http\Request;
+use Illuminate\Routing\Middleware\SubstituteBindings;
+
+return Application::configure(basePath: dirname(__DIR__))
+    ->withRouting(
+        web: __DIR__.'/../routes/web.php',
+        api: __DIR__.'/../routes/api.php',
+        commands: __DIR__.'/../routes/console.php',
+        health: '/up',
+    )
+    ->withMiddleware(function (Middleware $middleware): void {
+        $middleware->prepend([AssignRequestId::class, SecurityHeaders::class]);
+
+        $middleware->alias([
+            'active' => EnsureUserIsActive::class,
+            'tenant' => ResolveOrganization::class,
+            'platform.admin' => EnsurePlatformAdmin::class,
+        ]);
+
+        // The tenant context MUST be bound before route model binding, so that every
+        // bound model ({event}, {member}, ...) is resolved inside the tenant scope.
+        $middleware->prependToPriorityList(SubstituteBindings::class, EnsureUserIsActive::class);
+        $middleware->prependToPriorityList(SubstituteBindings::class, ResolveOrganization::class);
+
+        // API-only: never redirect unauthenticated requests to a login page.
+        $middleware->redirectGuestsTo(fn (Request $request) => null);
+    })
+    ->withExceptions(function (Exceptions $exceptions): void {
+        $exceptions->shouldRenderJsonWhen(
+            fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
+        );
+        ProblemDetails::register($exceptions);
+    })->create();

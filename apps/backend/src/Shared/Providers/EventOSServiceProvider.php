@@ -1,0 +1,92 @@
+<?php
+
+declare(strict_types=1);
+
+namespace EventOS\Shared\Providers;
+
+use EventOS\Modules\Billing\Listeners\StartDefaultSubscription;
+use EventOS\Modules\Events\Models\Event;
+use EventOS\Modules\Events\Policies\EventPolicy;
+use EventOS\Modules\Identity\Console\GrantPlatformAdminCommand;
+use EventOS\Modules\Identity\Console\SyncRolesCommand;
+use EventOS\Modules\Tenancy\Events\OrganizationCreated;
+use EventOS\Modules\Tenancy\Models\Invitation;
+use EventOS\Modules\Tenancy\Models\Membership;
+use EventOS\Modules\Tenancy\Models\Organization;
+use EventOS\Modules\Tenancy\Policies\InvitationPolicy;
+use EventOS\Modules\Tenancy\Policies\MembershipPolicy;
+use EventOS\Modules\Tenancy\Policies\OrganizationPolicy;
+use EventOS\Shared\Tenancy\TenantContext;
+use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Event as EventDispatcher;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\Route;
+use Illuminate\Support\ServiceProvider;
+use Illuminate\Validation\Rules\Password;
+
+/** Wires all EventOS modules into the Laravel application. */
+final class EventOSServiceProvider extends ServiceProvider
+{
+    private const MODULES = ['Audit', 'Identity', 'Tenancy', 'Events', 'Billing'];
+
+    private const UUID_PATTERN = '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}';
+
+    public function register(): void
+    {
+        // Scoped: reset after every request / queued job (Octane- and worker-safe).
+        $this->app->scoped(TenantContext::class);
+    }
+
+    public function boot(): void
+    {
+        foreach (self::MODULES as $module) {
+            $this->loadMigrationsFrom(dirname(__DIR__, 2)."/Modules/{$module}/Database/Migrations");
+        }
+
+        if ($this->app->runningInConsole()) {
+            $this->commands([SyncRolesCommand::class, GrantPlatformAdminCommand::class]);
+        }
+
+        Model::shouldBeStrict(! $this->app->isProduction());
+
+        Password::defaults(fn () => $this->app->isProduction()
+            ? Password::min(12)->letters()->numbers()->uncompromised()
+            : Password::min(12));
+
+        Gate::policy(Organization::class, OrganizationPolicy::class);
+        Gate::policy(Membership::class, MembershipPolicy::class);
+        Gate::policy(Invitation::class, InvitationPolicy::class);
+        Gate::policy(Event::class, EventPolicy::class);
+
+        EventDispatcher::listen(OrganizationCreated::class, StartDefaultSubscription::class);
+
+        foreach (['organization', 'member', 'invitation', 'event', 'eventMember', 'user'] as $parameter) {
+            Route::pattern($parameter, self::UUID_PATTERN);
+        }
+        Route::pattern('plan', '[a-z0-9_]{1,64}');
+
+        $this->configureRateLimiting();
+    }
+
+    private function configureRateLimiting(): void
+    {
+        RateLimiter::for('api', fn (Request $request) => Limit::perMinute(240)->by($request->user()?->id ?: $request->ip()));
+
+        RateLimiter::for('login', fn (Request $request) => [
+            Limit::perMinute(5)->by('login:'.mb_strtolower((string) $request->input('email')).'|'.$request->ip()),
+            Limit::perMinute(30)->by('login-ip:'.$request->ip()),
+        ]);
+
+        RateLimiter::for('password-reset', fn (Request $request) => [
+            Limit::perMinute(3)->by('reset:'.mb_strtolower((string) $request->input('email'))),
+            Limit::perMinute(10)->by('reset-ip:'.$request->ip()),
+        ]);
+
+        RateLimiter::for('register', fn (Request $request) => Limit::perHour(20)->by('register:'.$request->ip()));
+        RateLimiter::for('invitations', fn (Request $request) => Limit::perMinute(20)->by('invitations:'.$request->ip()));
+        RateLimiter::for('create-organization', fn (Request $request) => Limit::perHour(10)->by('org:'.$request->user()?->id));
+    }
+}
