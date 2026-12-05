@@ -21,6 +21,9 @@ final class PlanResource extends JsonResource
             'price_monthly' => ['amount' => $this->price_monthly, 'currency' => $this->currency],
             'trial_days' => $this->trial_days,
             'limits' => (object) ($this->limits ?? []),
+            'modules' => array_values($this->modules ?? []),
+            'transaction_fee_bps' => $this->transaction_fee_bps,
+            'sort_order' => $this->sort_order,
             'is_default' => $this->is_default,
             'is_active' => $this->is_active,
         ];

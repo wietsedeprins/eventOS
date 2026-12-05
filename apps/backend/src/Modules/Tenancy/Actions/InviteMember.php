@@ -8,11 +8,13 @@ use EventOS\Modules\Audit\AuditLogger;
 use EventOS\Modules\Identity\Enums\RoleScope;
 use EventOS\Modules\Identity\Models\Role;
 use EventOS\Modules\Identity\Models\User;
+use EventOS\Modules\Tenancy\Models\Branding;
 use EventOS\Modules\Tenancy\Models\Invitation;
 use EventOS\Modules\Tenancy\Models\Membership;
 use EventOS\Modules\Tenancy\Models\Organization;
 use EventOS\Modules\Tenancy\Notifications\InvitationNotification;
 use EventOS\Shared\Exceptions\DomainRuleViolation;
+use EventOS\Shared\Saas\Entitlements;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
@@ -21,7 +23,10 @@ final class InviteMember
 {
     public const TOKEN_TTL_DAYS = 7;
 
-    public function __construct(private readonly AuditLogger $audit) {}
+    public function __construct(
+        private readonly AuditLogger $audit,
+        private readonly Entitlements $entitlements,
+    ) {}
 
     /** Must run inside the tenant context of $organization. */
     public function handle(Organization $organization, string $email, Role $role, ?User $inviter): Invitation
@@ -50,6 +55,10 @@ final class InviteMember
                 ->whereNull('revoked_at')
                 ->update(['revoked_at' => now()]);
 
+            // An open invitation reserves a seat; accepting it later needs no new check.
+            $this->entitlements->lockOrganization($organization->id);
+            $this->entitlements->ensureWithinLimit($organization->id, Entitlements::LIMIT_MEMBERS);
+
             $invitation = Invitation::query()->create([
                 'email' => $email,
                 'role_id' => $role->id,
@@ -68,7 +77,14 @@ final class InviteMember
 
         // Sent after the transaction committed, so no e-mail goes out for a rolled-back invitation.
         Notification::route('mail', $email)
-            ->notify(new InvitationNotification($organization->name, $role->name, $token, $invitation->expires_at));
+            ->notify(new InvitationNotification(
+                $organization->name,
+                $role->name,
+                $token,
+                $invitation->expires_at,
+                Branding::acrossTenants()->where('organization_id', $organization->id)->first(),
+                $this->entitlements->hasModule($organization->id, Entitlements::MODULE_WHITE_LABEL),
+            ));
 
         return $invitation;
     }

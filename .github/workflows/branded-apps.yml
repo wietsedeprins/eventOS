@@ -1,0 +1,130 @@
+name: branded-apps
+
+# Builds branded visitor apps from the one central codebase (docs/BRANDED-APPS.md).
+#  - pull requests / pushes: every manifest under brands/ is validated, and the example
+#    brand is built for Android to prove that branding a build works;
+#  - workflow_dispatch: builds one brand (or all) for store submission.
+# Store signing and upload need per-customer secrets and run only when those exist; without
+# them the job produces unsigned artifacts. Nothing is ever published automatically.
+
+on:
+  push:
+    paths: ['apps/visitor-app/**', '.github/workflows/branded-apps.yml']
+  pull_request:
+    paths: ['apps/visitor-app/**', '.github/workflows/branded-apps.yml']
+  workflow_dispatch:
+    inputs:
+      brand:
+        description: 'Brand key (folder under apps/visitor-app/brands), or "all"'
+        required: true
+      platforms:
+        description: 'android, ios or both'
+        default: both
+
+defaults:
+  run:
+    working-directory: apps/visitor-app
+
+env:
+  FLUTTER_VERSION: '3.50.1'
+
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    outputs:
+      brands: ${{ steps.list.outputs.brands }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - name: Validate every manifest
+        run: for m in brands/*/manifest.json; do dart run tools/apply_brand.dart "$m" --check; done
+      - id: list
+        env:
+          REQUESTED: ${{ inputs.brand }}
+        run: |
+          if [ "${{ github.event_name }}" != "workflow_dispatch" ]; then
+            brands='["example"]'
+          elif [ "$REQUESTED" = "all" ]; then
+            brands=$(ls -d brands/*/ | xargs -n1 basename | grep -vx example | jq -R . | jq -sc .)
+          elif [[ "$REQUESTED" =~ ^[a-z][a-z0-9]{1,39}$ ]] && [ -f "brands/$REQUESTED/manifest.json" ]; then
+            brands=$(jq -cn --arg b "$REQUESTED" '[$b]')
+          else
+            echo "Unknown brand: $REQUESTED" >&2; exit 1
+          fi
+          echo "brands=$brands" >> "$GITHUB_OUTPUT"
+
+  android:
+    needs: plan
+    if: github.event_name != 'workflow_dispatch' || inputs.platforms != 'ios'
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        brand: ${{ fromJson(needs.plan.outputs.brands) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - name: Apply brand
+        run: |
+          if [ "${{ matrix.brand }}" = "example" ]; then
+            # The example has no icon URL: use the central app's own icon.
+            dart run tools/apply_brand.dart brands/example/manifest.json --icon ios/Runner/Assets.xcassets/AppIcon.appiconset/Icon-App-1024x1024@1x.png
+          else
+            dart run tools/apply_brand.dart brands/${{ matrix.brand }}/manifest.json --fonts-dir brands/${{ matrix.brand }}/fonts
+          fi
+      - name: Launcher icons
+        run: |
+          flutter pub add dev:flutter_launcher_icons
+          dart run flutter_launcher_icons -f brand/launcher_icons.yaml
+      - name: Build
+        run: |
+          BUILD=$(jq -r '.android.next_build_number' brands/${{ matrix.brand }}/manifest.json)
+          flutter build appbundle --release --build-number="$BUILD" --dart-define-from-file=brand/dart_defines.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: branded-${{ matrix.brand }}-android
+          path: apps/visitor-app/build/app/outputs/bundle/release/app-release.aab
+
+  ios:
+    needs: plan
+    if: github.event_name == 'workflow_dispatch' && inputs.platforms != 'android'
+    runs-on: macos-15
+    strategy:
+      fail-fast: false
+      matrix:
+        brand: ${{ fromJson(needs.plan.outputs.brands) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - run: dart run tools/apply_brand.dart brands/${{ matrix.brand }}/manifest.json --fonts-dir brands/${{ matrix.brand }}/fonts
+      - run: |
+          flutter pub add dev:flutter_launcher_icons
+          dart run flutter_launcher_icons -f brand/launcher_icons.yaml
+      # Unsigned until the customer's Apple certificates are stored as environment secrets
+      # (one GitHub environment per brand: docs/BRANDED-APPS.md §5).
+      - run: |
+          BUILD=$(jq -r '.ios.next_build_number' brands/${{ matrix.brand }}/manifest.json)
+          flutter build ios --release --no-codesign --build-number="$BUILD" --dart-define-from-file=brand/dart_defines.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: branded-${{ matrix.brand }}-ios
+          path: apps/visitor-app/build/ios/iphoneos/Runner.app

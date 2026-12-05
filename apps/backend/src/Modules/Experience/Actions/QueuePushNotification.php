@@ -10,14 +10,18 @@ use EventOS\Modules\Experience\Models\PushNotification;
 use EventOS\Modules\Experience\Push\SendPushNotification;
 use EventOS\Modules\Identity\Models\User;
 use EventOS\Shared\Exceptions\DomainRuleViolation;
+use EventOS\Shared\Saas\Entitlements;
 
 /**
  * Creates a push notification and queues it for delivery. Limited per event per hour so a
- * mistake cannot flood visitors' phones. Audited.
+ * mistake cannot flood visitors' phones. Needs the push module in the customer's plan. Audited.
  */
 final class QueuePushNotification
 {
-    public function __construct(private readonly AuditLogger $audit) {}
+    public function __construct(
+        private readonly AuditLogger $audit,
+        private readonly Entitlements $entitlements,
+    ) {}
 
     /**
      * @param  array<string, string>  $title
@@ -26,6 +30,8 @@ final class QueuePushNotification
      */
     public function __invoke(Event $event, string $kind, array $title, array $body, array $data, User $user, ?string $performanceUuid = null): PushNotification
     {
+        $this->entitlements->ensureModule($event->organization_id, Entitlements::MODULE_PUSH);
+
         $max = (int) config('eventos.push.max_per_event_per_hour');
         $recent = PushNotification::query()->where('event_id', $event->id)->where('created_at', '>=', now()->subHour())->count();
         if ($recent >= $max) {

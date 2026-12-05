@@ -69,8 +69,8 @@ test.describe('as the platform admin', () => {
 
     // Every step is in the audit log of the organization.
     await page.getByRole('link', { name: 'Volledige auditlog' }).click()
-    await expect(page.getByText('Status organisatie gewijzigd')).toHaveCount(2)
-    await expect(page.getByText('Organisatie aangemaakt')).toBeVisible()
+    await expect(page.getByRole('table').getByText('Status organisatie gewijzigd')).toHaveCount(2)
+    await expect(page.getByRole('table').getByText('Organisatie aangemaakt')).toBeVisible()
   })
 
   test('the platform admin cannot deactivate their own account', async ({ page }) => {

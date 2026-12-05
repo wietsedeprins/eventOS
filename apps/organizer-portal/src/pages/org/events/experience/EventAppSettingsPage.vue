@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { computed, inject, onMounted, reactive, ref } from 'vue'
-import { contrastRatio, errorMessage, type Item } from '@eventos/web-core'
-import { UiAlert, UiButton, UiCard, UiColorInput, UiFileDrop, UiInput, UiSpinner, UiSwitch, useAsync, useConfirm, useToast } from '@eventos/web-ui'
+import { contrastRatio, errorMessage, FONTS, fontCss, ModuleKey, type Item } from '@eventos/web-core'
+import { UiAlert, UiButton, UiCard, UiColorInput, UiFileDrop, UiInput, UiSelect, UiSpinner, UiSwitch, UiTextarea, useAsync, useConfirm, useToast } from '@eventos/web-ui'
 import { api } from '../../../../api'
+import { loadFont } from '../../../../fonts'
+import { hasModule } from '../../../../organizations'
 import { eventContextKey } from '../eventContext'
 import { localeLabels, supportedLocales, type ExperienceSettings, type Locale } from './experience'
 
@@ -23,7 +25,13 @@ const form = reactive({
   primary_color: '#4F46E5',
   accent_color: '#0EA5E9',
   contact: { email: '', phone: '', emergency_phone: '', website: '', address: '', hours: '', instagram: '', facebook: '', tiktok: '' },
+  font_family: '',
+  heading_font_family: '',
+  welcome_title: {} as Partial<Record<Locale, string>>,
+  welcome_text: {} as Partial<Record<Locale, string>>,
 })
+const whiteLabel = computed(() => hasModule(ModuleKey.WhiteLabel))
+const fontOptions = computed(() => [{ value: '', label: 'Zoals de organisatie' }, ...FONTS.map((f) => ({ value: f.key, label: f.name }))])
 
 function apply(next: ExperienceSettings): void {
   settings.value = next
@@ -32,6 +40,12 @@ function apply(next: ExperienceSettings): void {
   form.ownColors = next.event_branding.primary_color !== null
   form.primary_color = next.branding.primary_color
   form.accent_color = next.branding.accent_color
+  form.font_family = next.event_branding.font_family ?? ''
+  form.heading_font_family = next.event_branding.heading_font_family ?? ''
+  form.welcome_title = { ...(next.event_branding.welcome_title ?? {}) }
+  form.welcome_text = { ...(next.event_branding.welcome_text ?? {}) }
+  loadFont(next.branding.typography?.font_family)
+  loadFont(next.branding.typography?.heading_font_family)
   const c = next.contact
   form.contact = {
     email: c.email ?? '', phone: c.phone ?? '', emergency_phone: c.emergency_phone ?? '', website: c.website ?? '', address: c.address ?? '', hours: c.hours ?? '',
@@ -65,6 +79,13 @@ const save = useAsync(async () => {
       address: c.address || null, hours: c.hours || null,
       socials: { instagram: c.instagram || null, facebook: c.facebook || null, tiktok: c.tiktok || null },
     },
+    // White-label fields only when the plan has them (the API refuses changes otherwise).
+    ...(whiteLabel.value ? {
+      font_family: form.font_family || null,
+      heading_font_family: form.heading_font_family || null,
+      welcome_title: form.welcome_title,
+      welcome_text: form.welcome_text,
+    } : {}),
   })).data)
   toast.success('App-instellingen opgeslagen. De bezoekersapp haalt ze op bij de volgende synchronisatie.')
 })
@@ -93,6 +114,41 @@ async function removeLogo(): Promise<void> {
     toast.error(errorMessage(e))
   }
 }
+
+async function uploadWelcome(file: File): Promise<void> {
+  uploading.value = true
+  const body = new FormData()
+  body.append('image', file)
+  try {
+    apply((await api.post<Item<ExperienceSettings>>(`${base.value}/welcome-image`, body)).data)
+    toast.success('Welkomstbeeld geüpload.')
+  } catch (e) {
+    toast.error(errorMessage(e))
+  } finally {
+    uploading.value = false
+  }
+}
+
+async function removeWelcome(): Promise<void> {
+  try {
+    apply((await api.delete<Item<ExperienceSettings>>(`${base.value}/welcome-image`)).data)
+    toast.success('Welkomstbeeld verwijderd.')
+  } catch (e) {
+    toast.error(errorMessage(e))
+  }
+}
+
+const previewFont = computed(() => {
+  const body = form.font_family || settings.value?.branding.typography?.font_family
+  const heading = form.heading_font_family || form.font_family || settings.value?.branding.typography?.heading_font_family
+  loadFont(body)
+  loadFont(heading)
+  return { body: fontCss(body), heading: fontCss(heading) }
+})
+const previewWelcome = computed(() => {
+  const l = form.default_locale
+  return form.welcome_title[l] || settings.value?.branding.welcome?.title[l] || ''
+})
 
 const lowContrast = computed(() => form.ownColors && contrastRatio(form.primary_color, '#FFFFFF') < 4.5)
 </script>
@@ -138,6 +194,28 @@ const lowContrast = computed(() => form.ownColors && contrastRatio(form.primary_
         </fieldset>
       </UiCard>
 
+      <UiCard title="Lettertype en welkomstscherm" description="Overschrijft de white-label-instellingen van je organisatie voor dit evenement. Leeg = zoals de organisatie.">
+        <UiAlert v-if="!whiteLabel" tone="info">Lettertypes en een eigen welkomstscherm horen bij de module White-label. Bekijk je abonnement om ze te activeren.</UiAlert>
+        <fieldset v-else :disabled="!canManage" class="space-y-4">
+          <div class="grid gap-4 sm:grid-cols-2">
+            <UiSelect v-model="form.font_family" label="Lettertype" :options="fontOptions" :error="save.field('font_family')" />
+            <UiSelect v-model="form.heading_font_family" label="Lettertype titels" :options="fontOptions" :error="save.field('heading_font_family')" />
+          </div>
+          <div v-for="l in form.locales" :key="l" class="space-y-3 rounded-xl border border-slate-200 p-4">
+            <p class="text-sm font-medium text-slate-700">Welkomstscherm · {{ localeLabels[l] }}</p>
+            <UiInput v-model="form.welcome_title[l]" :label="`Titel (${l})`" maxlength="80" :placeholder="settings.branding.welcome?.title[l] ?? ''" :error="save.field(`welcome_title.${l}`)" />
+            <UiTextarea v-model="form.welcome_text[l]" :label="`Tekst (${l})`" maxlength="500" :rows="3" :error="save.field(`welcome_text.${l}`)" />
+          </div>
+          <div class="flex flex-wrap items-center gap-4">
+            <img v-if="settings.event_branding.welcome_image_url" :src="settings.event_branding.welcome_image_url" alt="Huidig welkomstbeeld" class="h-16 rounded-lg border border-slate-200 object-cover" />
+            <div class="min-w-64 flex-1">
+              <UiFileDrop :accept="['image/png', 'image/jpeg', 'image/webp']" :max-bytes="4 * 1024 * 1024" label="Welkomstbeeld (liggend, max 4 MB)" :disabled="!canManage || uploading" @select="uploadWelcome" @reject="toast.error($event)" />
+            </div>
+            <UiButton v-if="settings.event_branding.welcome_image_url && canManage" variant="ghost" icon="trash" @click="removeWelcome">Beeld verwijderen</UiButton>
+          </div>
+        </fieldset>
+      </UiCard>
+
       <UiCard title="Contact" description="Getoond op het contactscherm van de app. Een noodnummer verschijnt prominent.">
         <fieldset :disabled="!canManage" class="grid gap-4 sm:grid-cols-2">
           <UiInput v-model="form.contact.email" type="email" label="E-mail" autocomplete="off" :error="save.field('contact.email')" />
@@ -162,7 +240,8 @@ const lowContrast = computed(() => form.ownColors && contrastRatio(form.primary_
             <img v-if="settings.branding.logo_url" :src="settings.branding.logo_url" alt="" class="size-8 rounded bg-white/90 object-contain p-0.5" />
             <span class="font-semibold">{{ context.event.value?.name }}</span>
           </div>
-          <div class="space-y-2 p-4 text-sm">
+          <div class="space-y-2 p-4 text-sm" :style="{ fontFamily: previewFont.body }">
+            <p v-if="previewWelcome" class="text-lg font-bold text-slate-900" :style="{ fontFamily: previewFont.heading }">{{ previewWelcome }}</p>
             <p class="font-medium text-slate-900">Vandaag op het programma</p>
             <span class="inline-block rounded-full px-3 py-1 text-xs font-semibold text-white" :style="{ background: form.ownColors ? form.accent_color : settings.branding.accent_color }">Favoriet</span>
           </div>

@@ -20,12 +20,15 @@ class Cached<T> {
 /// Public event catalogue. Every successful fetch is stored in SQLite, so event
 /// information (times, location, visitor info, branding) stays available offline.
 class EventsRepository {
-  EventsRepository({required this.dio, required this.db});
+  EventsRepository({required this.dio, required this.db, this.organizationId});
 
   static const selectedEventKey = 'selected_event_id';
 
   final Dio dio;
   final LocalDatabase db;
+
+  /// Branded apps: only this organization's events (docs/BRANDED-APPS.md).
+  final String? organizationId;
 
   Options get _public => Options(extra: {AuthInterceptor.skipAuth: true});
 
@@ -35,6 +38,8 @@ class EventsRepository {
         '/public/events',
         queryParameters: {
           if (query != null && query.isNotEmpty) 'q': query,
+          if (organizationId != null && organizationId!.isNotEmpty)
+            'organization': organizationId,
           'per_page': 50,
         },
         options: _public,

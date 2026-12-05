@@ -107,4 +107,16 @@ return [
     'pos' => [
         'void_window_minutes' => (int) env('EVENTOS_POS_VOID_WINDOW_MINUTES', 10),
     ],
+
+    /*
+     | White-label (docs/WHITE-LABEL.md). platform_hosts: the platform's own hostnames (comma
+     | separated; the portal and app URL hosts are always included) — a customer can never claim
+     | these or anything below them. cname_target: what customers point their domain to.
+     | tls_ask_token: shared secret of the reverse proxy's on-demand TLS check (empty = refuse all).
+     */
+    'white_label' => [
+        'platform_hosts' => env('EVENTOS_PLATFORM_HOSTS', 'eventos.app,localhost'),
+        'cname_target' => env('EVENTOS_CUSTOM_DOMAIN_TARGET', 'custom.eventos.app'),
+        'tls_ask_token' => env('EVENTOS_TLS_ASK_TOKEN', ''),
+    ],
 ];

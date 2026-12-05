@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../features/auth/application/auth_controller.dart';
+import '../providers.dart';
 import '../../features/auth/presentation/login_page.dart';
 import '../../features/auth/presentation/password_reset_pages.dart';
 import '../../features/auth/presentation/profile_page.dart';
@@ -62,6 +63,11 @@ final routerProvider = Provider<GoRouter>((ref) {
     initialLocation: '/',
     refreshListenable: refresh,
     redirect: (context, state) {
+      // An app locked to one event has no catalogue: it shows that event.
+      final config = ref.read(appConfigProvider);
+      if (config.isEventLocked && state.uri.path == '/events') {
+        return '/events/${config.lockedEventId}';
+      }
       final auth = ref.read(authControllerProvider);
       final target = authRedirect(
         loading: auth.isLoading && !auth.hasValue,

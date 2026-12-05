@@ -14,3 +14,4 @@ Formaat: context → beslissing → gevolgen. Status: *Voorgesteld*, *Aanvaard*,
 | [0008](0008-pos-staff-sign-in-at-the-local-server.md) | Kassiers melden zich aan met een kassa-PIN die de Local Server controleert | Aanvaard |
 | [0009](0009-no-automatic-correction-of-financial-differences.md) | Financiële verschillen worden geregistreerd, nooit automatisch gecorrigeerd | Aanvaard |
 | [0010](0010-event-content-bundle-and-anonymous-push.md) | Eventinhoud als één versiebundel met ETag, pushmeldingen via anonieme toestellen | Aanvaard |
+| [0011](0011-branded-apps-from-one-codebase.md) | Eigen apps van klanten uit één codebase, met runtime-configuratie | Aanvaard |

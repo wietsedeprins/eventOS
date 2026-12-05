@@ -6,6 +6,7 @@ import 'core/providers.dart';
 import 'core/router/app_router.dart';
 import 'core/theme/brand_theme.dart';
 import 'features/auth/application/auth_controller.dart';
+import 'features/branded/branded_app.dart';
 import 'features/experience/application/experience_providers.dart';
 import 'features/experience/application/experience_sync.dart';
 import 'l10n/delegates.dart';
@@ -19,16 +20,24 @@ class EventOSApp extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final brand = ref.watch(appBrandProvider);
+    final config = ref.watch(appConfigProvider);
+    final branded = ref.watch(brandedAppProvider).value;
+    final fonts = config.fonts;
     return MaterialApp.router(
       scaffoldMessengerKey: messengerKey,
-      builder: (context, child) => ExperienceSync(
-        messengerKey: messengerKey,
-        child: child ?? const SizedBox.shrink(),
-      ),
-      onGenerateTitle: (context) => brand.name ?? 'EventOS',
+      builder: (context, child) => branded != null && !branded.available
+          // Suspended or retired by the operator: no access to the app's screens.
+          ? AppUnavailablePage(
+              message: branded.message ?? 'Deze app is niet beschikbaar.',
+            )
+          : ExperienceSync(
+              messengerKey: messengerKey,
+              child: child ?? const SizedBox.shrink(),
+            ),
+      onGenerateTitle: (context) => branded?.appName ?? brand.name ?? 'EventOS',
       debugShowCheckedModeBanner: false,
-      theme: buildTheme(brand, Brightness.light),
-      darkTheme: buildTheme(brand, Brightness.dark),
+      theme: buildTheme(brand, Brightness.light, bundledFonts: fonts),
+      darkTheme: buildTheme(brand, Brightness.dark, bundledFonts: fonts),
       routerConfig: ref.watch(routerProvider),
       // Follows the device language (nl, en, fr); other languages get Dutch. Content
       // texts use the same language, with the event's default language as fallback.

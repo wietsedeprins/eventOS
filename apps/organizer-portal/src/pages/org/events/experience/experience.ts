@@ -11,8 +11,24 @@ export const supportedLocales: Locale[] = ['nl', 'en', 'fr', 'de']
 export interface ExperienceSettings {
   default_locale: Locale
   locales: Locale[]
-  branding: { display_name: string | null; primary_color: string; accent_color: string; logo_url: string | null }
-  event_branding: { primary_color: string | null; accent_color: string | null; logo_url: string | null }
+  branding: {
+    display_name: string | null
+    primary_color: string
+    accent_color: string
+    logo_url: string | null
+    typography?: { font_family: string; heading_font_family: string }
+    welcome?: { title: Partial<Record<Locale, string>>; text: Partial<Record<Locale, string>>; image_url: string | null }
+  }
+  event_branding: {
+    primary_color: string | null
+    accent_color: string | null
+    logo_url: string | null
+    font_family?: string | null
+    heading_font_family?: string | null
+    welcome_title?: Partial<Record<Locale, string>>
+    welcome_text?: Partial<Record<Locale, string>>
+    welcome_image_url?: string | null
+  }
   contact: Contact
   content_version: number
   content_updated_at: string | null

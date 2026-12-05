@@ -6,6 +6,7 @@ namespace EventOS\Modules\Tenancy\Http\Controllers;
 
 use EventOS\Modules\Audit\AuditLogger;
 use EventOS\Modules\Tenancy\Actions\CreateOrganization;
+use EventOS\Modules\Tenancy\Http\Middleware\ResolveOrganization;
 use EventOS\Modules\Tenancy\Http\Requests\StoreOrganizationRequest;
 use EventOS\Modules\Tenancy\Http\Requests\UpdateOrganizationRequest;
 use EventOS\Modules\Tenancy\Http\Resources\OrganizationResource;
@@ -24,6 +25,8 @@ final class OrganizationController
         $memberships = Membership::acrossTenants()
             ->with(['organization.branding', 'role'])
             ->where('user_id', $request->user()->id)
+            // On a customer's own portal domain, only that organization is offered.
+            ->when($request->attributes->get(ResolveOrganization::CUSTOM_DOMAIN_ATTRIBUTE), fn ($q, $id) => $q->where('organization_id', (int) $id))
             ->orderBy('id')
             ->get();
 

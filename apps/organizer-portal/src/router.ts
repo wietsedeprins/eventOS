@@ -1,7 +1,7 @@
 import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router'
 import { Permission } from '@eventos/web-core'
 import { session } from './api'
-import { can, loadOrganizations, selectOrganization } from './organizations'
+import { can, loadEntitlements, loadOrganizations, selectOrganization } from './organizations'
 
 declare module 'vue-router' {
   interface RouteMeta {
@@ -51,6 +51,10 @@ const routes: RouteRecordRaw[] = [
       { path: 'team', name: 'members', component: () => import('./pages/org/members/MembersPage.vue'), props: true, meta: { title: 'Medewerkers', permission: Permission.MembersView } },
       { path: 'team/invitations', name: 'invitations', component: () => import('./pages/org/members/InvitationsPage.vue'), props: true, meta: { title: 'Uitnodigingen', permission: Permission.MembersInvite } },
       { path: 'team/roles', name: 'roles', component: () => import('./pages/org/members/RolesPage.vue'), props: true, meta: { title: 'Rollen', permission: Permission.RolesView } },
+      { path: 'subscription', name: 'subscription', component: () => import('./pages/org/SubscriptionPage.vue'), props: true, meta: { title: 'Abonnement', permission: Permission.SubscriptionView } },
+      { path: 'domains', name: 'domains', component: () => import('./pages/org/DomainsPage.vue'), props: true, meta: { title: 'Domeinnamen' } },
+      { path: 'apps', name: 'apps', component: () => import('./pages/org/apps/AppsPage.vue'), props: true, meta: { title: 'Eigen app' } },
+      { path: 'apps/:app', name: 'app', component: () => import('./pages/org/apps/AppDetailPage.vue'), props: true, meta: { title: 'Eigen app' } },
       { path: 'branding', name: 'branding', component: () => import('./pages/org/BrandingPage.vue'), props: true, meta: { title: 'Branding' } },
       { path: 'settings', name: 'settings', component: () => import('./pages/org/SettingsPage.vue'), props: true, meta: { title: 'Instellingen' } },
       { path: 'activity', name: 'activity', component: () => import('./pages/org/ActivityPage.vue'), props: true, meta: { title: 'Activiteit', permission: Permission.AuditView } },
@@ -78,6 +82,7 @@ router.beforeEach(async (to) => {
     await loadOrganizations().catch(() => [])
     // Not a member (or not existing): the same 404 the API would give.
     if (!selectOrganization(orgId)) return { name: 'not-found', params: { pathMatch: to.path.slice(1).split('/') } }
+    await loadEntitlements(orgId)
     if (to.meta.permission && !can(to.meta.permission)) return { name: 'forbidden', params: { org: orgId } }
   } else if (!orgId) {
     selectOrganization(null)

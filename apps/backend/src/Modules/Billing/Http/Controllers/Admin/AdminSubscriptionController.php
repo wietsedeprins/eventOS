@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace EventOS\Modules\Billing\Http\Controllers\Admin;
 
 use EventOS\Modules\Billing\Actions\ChangeSubscription;
+use EventOS\Modules\Billing\Actions\ChangeSubscriptionStatus;
 use EventOS\Modules\Billing\Enums\SubscriptionStatus;
 use EventOS\Modules\Billing\Http\Resources\SubscriptionResource;
 use EventOS\Modules\Billing\Models\Plan;
@@ -59,5 +60,16 @@ final class AdminSubscriptionController
         );
 
         return SubscriptionResource::make($subscription->load('plan'))->response()->setStatusCode(201);
+    }
+
+    /** POST admin/organizations/{organization}/subscription/status {status, reason} */
+    public function changeStatus(Request $request, Organization $organization, ChangeSubscriptionStatus $change): SubscriptionResource
+    {
+        $data = $request->validate([
+            'status' => ['required', Rule::enum(SubscriptionStatus::class)->except([SubscriptionStatus::Trialing])],
+            'reason' => ['required', 'string', 'max:255'],
+        ]);
+
+        return SubscriptionResource::make($change->handle($organization, SubscriptionStatus::from($data['status']), $data['reason'], $request->user())->load('plan'));
     }
 }

@@ -15,17 +15,22 @@ use EventOS\Modules\Pos\Http\Resources\TerminalResource;
 use EventOS\Modules\Pos\Models\PointOfSale;
 use EventOS\Modules\Pos\Models\Terminal;
 use EventOS\Modules\Tenancy\Models\Organization;
+use EventOS\Shared\Saas\Entitlements;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 
 /** Bars, food stands, cash registers… of an event, their terminals and the products they sell. */
 final class PointOfSaleController
 {
-    public function __construct(private readonly AuditLogger $audit) {}
+    public function __construct(
+        private readonly AuditLogger $audit,
+        private readonly Entitlements $entitlements,
+    ) {}
 
     public function index(Request $request, Organization $organization, Event $event): AnonymousResourceCollection
     {
@@ -51,17 +56,27 @@ final class PointOfSaleController
             'terminals' => ['nullable', 'integer', 'min:0', 'max:50'], // create N terminals right away
         ]);
 
-        $pos = PointOfSale::query()->create([
-            'event_id' => $event->id,
-            'name' => $data['name'],
-            'type' => $data['type'],
-            'location' => $data['location'] ?? null,
-            'is_active' => $data['is_active'] ?? true,
-        ]);
-        for ($i = 1; $i <= (int) ($data['terminals'] ?? 0); $i++) {
-            Terminal::query()->create(['event_id' => $event->id, 'point_of_sale_id' => $pos->id, 'name' => 'Terminal '.$i]);
-        }
-        $this->audit->record('point_of_sale.created', $pos, ['name' => $pos->name, 'type' => $pos->type->value], null, $this->user($request));
+        $pos = DB::transaction(function () use ($event, $data, $request): PointOfSale {
+            $terminals = (int) ($data['terminals'] ?? 0);
+            if ($terminals > 0) {
+                $this->entitlements->lockOrganization($event->organization_id);
+                $this->entitlements->ensureWithinLimit($event->organization_id, Entitlements::LIMIT_TERMINALS, $terminals);
+            }
+
+            $pos = PointOfSale::query()->create([
+                'event_id' => $event->id,
+                'name' => $data['name'],
+                'type' => $data['type'],
+                'location' => $data['location'] ?? null,
+                'is_active' => $data['is_active'] ?? true,
+            ]);
+            for ($i = 1; $i <= $terminals; $i++) {
+                Terminal::query()->create(['event_id' => $event->id, 'point_of_sale_id' => $pos->id, 'name' => 'Terminal '.$i]);
+            }
+            $this->audit->record('point_of_sale.created', $pos, ['name' => $pos->name, 'type' => $pos->type->value], null, $this->user($request));
+
+            return $pos;
+        });
 
         return response()->json(['data' => PointOfSaleResource::make($pos->load('terminals')->loadCount('products'))], 201);
     }
@@ -155,8 +170,14 @@ final class PointOfSaleController
             'name' => ['required', 'string', 'max:80', Rule::unique('terminals')->where('point_of_sale_id', $pos->id)],
         ]);
 
-        $terminal = Terminal::query()->create(['event_id' => $event->id, 'point_of_sale_id' => $pos->id, 'name' => $data['name']]);
-        $this->audit->record('terminal.created', $terminal, ['name' => $terminal->name, 'point_of_sale' => $pos->uuid], null, $this->user($request));
+        $terminal = DB::transaction(function () use ($event, $pos, $data, $request): Terminal {
+            $this->entitlements->lockOrganization($event->organization_id);
+            $this->entitlements->ensureWithinLimit($event->organization_id, Entitlements::LIMIT_TERMINALS);
+            $terminal = Terminal::query()->create(['event_id' => $event->id, 'point_of_sale_id' => $pos->id, 'name' => $data['name']]);
+            $this->audit->record('terminal.created', $terminal, ['name' => $terminal->name, 'point_of_sale' => $pos->uuid], null, $this->user($request));
+
+            return $terminal;
+        });
 
         return response()->json(['data' => TerminalResource::make($terminal->load('pointOfSale'))], 201);
     }
@@ -170,8 +191,16 @@ final class PointOfSaleController
             'status' => ['sometimes', Rule::in([Terminal::ACTIVE, Terminal::DISABLED])],
         ]);
 
-        $model->update($data);
-        $this->audit->record('terminal.updated', $model, $data, null, $this->user($request));
+        DB::transaction(function () use ($model, $data, $event, $request): void {
+            // Disabling is always possible (a lost or stolen terminal); reactivating takes a free seat.
+            if (($data['status'] ?? null) === Terminal::ACTIVE && $model->status !== Terminal::ACTIVE) {
+                $this->entitlements->ensureModule($event->organization_id, Entitlements::MODULE_POS);
+                $this->entitlements->lockOrganization($event->organization_id);
+                $this->entitlements->ensureWithinLimit($event->organization_id, Entitlements::LIMIT_TERMINALS);
+            }
+            $model->update($data);
+            $this->audit->record('terminal.updated', $model, $data, null, $this->user($request));
+        });
 
         return TerminalResource::make($model->load('pointOfSale'));
     }

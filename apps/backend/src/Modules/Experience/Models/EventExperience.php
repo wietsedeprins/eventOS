@@ -22,6 +22,11 @@ use Illuminate\Support\Facades\Storage;
  * @property string|null $primary_color
  * @property string|null $accent_color
  * @property string|null $logo_path
+ * @property string|null $font_family
+ * @property string|null $heading_font_family
+ * @property array<string, string>|null $welcome_title
+ * @property array<string, string>|null $welcome_text
+ * @property string|null $welcome_image_path
  * @property array<string, mixed>|null $contact
  * @property int $content_version
  * @property Carbon|null $content_updated_at
@@ -39,7 +44,7 @@ class EventExperience extends Model
 
     protected function casts(): array
     {
-        return ['locales' => 'array', 'contact' => 'array', 'content_version' => 'integer', 'content_updated_at' => 'datetime'];
+        return ['locales' => 'array', 'contact' => 'array', 'welcome_title' => 'array', 'welcome_text' => 'array', 'content_version' => 'integer', 'content_updated_at' => 'datetime'];
     }
 
     /** The settings row of an event (created with defaults on first use). */
@@ -59,6 +64,11 @@ class EventExperience extends Model
             'content_version' => DB::raw('content_version + 1'),
             'content_updated_at' => now(),
         ]);
+    }
+
+    public function welcomeImageUrl(): ?string
+    {
+        return $this->welcome_image_path !== null ? Storage::disk('public')->url($this->welcome_image_path) : null;
     }
 
     public function logoUrl(): ?string

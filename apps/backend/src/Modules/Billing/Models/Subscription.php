@@ -17,6 +17,8 @@ use Illuminate\Support\Carbon;
  * @property int $organization_id
  * @property int $plan_id
  * @property SubscriptionStatus $status
+ * @property string|null $status_reason
+ * @property Carbon|null $status_changed_at
  * @property Carbon|null $trial_ends_at
  * @property Carbon $started_at
  * @property Carbon|null $ended_at
@@ -33,6 +35,7 @@ class Subscription extends Model
         return [
             'status' => SubscriptionStatus::class,
             'trial_ends_at' => 'datetime',
+            'status_changed_at' => 'datetime',
             'started_at' => 'datetime',
             'ended_at' => 'datetime',
         ];

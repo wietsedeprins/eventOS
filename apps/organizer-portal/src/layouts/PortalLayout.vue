@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { Permission } from '@eventos/web-core'
+import { ModuleKey, Permission } from '@eventos/web-core'
 import { UiAlert, UiAppShell, type NavItem } from '@eventos/web-ui'
 import OrganizationSwitcher from '../components/OrganizationSwitcher.vue'
 import UserMenu from '../components/UserMenu.vue'
-import { can, currentOrganization } from '../organizations'
+import { can, currentOrganization, hasModule } from '../organizations'
 import { platform } from '../platform'
 
 const props = defineProps<{ org: string }>()
@@ -18,6 +18,9 @@ const navigation = computed(() => {
   const organization: NavItem[] = []
   if (can(Permission.MembersView)) organization.push({ label: 'Medewerkers', to: { name: 'members', params: p }, icon: 'users' })
   organization.push({ label: 'Branding', to: { name: 'branding', params: p }, icon: 'palette' })
+  if (hasModule(ModuleKey.WhiteLabel)) organization.push({ label: 'Domeinnamen', to: { name: 'domains', params: p }, icon: 'globe' })
+  if (hasModule(ModuleKey.BrandedApp)) organization.push({ label: 'Eigen app', to: { name: 'apps', params: p }, icon: 'smartphone' })
+  if (can(Permission.SubscriptionView)) organization.push({ label: 'Abonnement', to: { name: 'subscription', params: p }, icon: 'card' })
   organization.push({ label: 'Instellingen', to: { name: 'settings', params: p }, icon: 'cog' })
   if (can(Permission.AuditView)) organization.push({ label: 'Activiteit', to: { name: 'activity', params: p }, icon: 'activity' })
   return [{ items: main }, { title: 'Organisatie', items: organization }]

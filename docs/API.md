@@ -197,6 +197,37 @@ Model, offline-bundel, push en toegankelijkheid: [`EVENT-EXPERIENCE.md`](EVENT-E
 
 **Foutcodes**: `push_limit_reached` (429, meer dan `EVENTOS_PUSH_MAX_PER_HOUR` meldingen per evenement per uur); fout `X-Device-Secret` of onbekend toestel → 404.
 
+### 2.5 SaaS en white-label (Sprint 10)
+
+Details: [`SAAS.md`](SAAS.md), [`WHITE-LABEL.md`](WHITE-LABEL.md), [`BRANDED-APPS.md`](BRANDED-APPS.md).
+
+**Organisator** onder `/organizations/{organization}`:
+
+| Methode en pad | Wat |
+|---|---|
+| `GET subscription` · `GET entitlements` · `GET usage` · `GET plans` | Eigen abonnement, modules en limieten (met bron), gebruik, beschikbare pakketten |
+| `PATCH branding` · `POST`/`DELETE branding/{logo,app-icon,welcome-image}` | Branding, lettertypes, welkomstscherm, e-mailbranding, afbeeldingen |
+| `POST`/`DELETE events/{event}/experience/welcome-image` | Welkomstafbeelding van een evenement |
+| `GET`/`POST domains` · `POST domains/{domain}/verify` · `DELETE domains/{domain}` | Eigen domeinen (DNS-TXT-verificatie) |
+| `GET`/`POST apps` · `GET`/`PATCH`/`DELETE apps/{brandedApp}` · `POST apps/{brandedApp}/icon` · `POST apps/{brandedApp}/submit` | Eigen app aanmaken, instellen (alleen in `draft`) en aanvragen |
+
+**Publiek**: `GET /public/app-config` (branding van het klantdomein), `GET /public/apps/{key}/config` (runtime-configuratie van een eigen app), `GET /public/tls-allowed` (on-demand TLS), `GET /public/events?organization={id}` (catalogus van één organisatie).
+
+**Platform Admin** onder `/admin`:
+
+| Methode en pad | Wat |
+|---|---|
+| `GET customers` · `GET customers/{organization}` | Klantenoverzicht en klantdetail |
+| `PUT organizations/{organization}/modules/{module}` · `PUT …/limits/{limit}` · `GET …/usage` | Uitzonderingen per klant (reden verplicht), gebruik |
+| `GET subscriptions` · `POST organizations/{organization}/subscriptions` · `POST …/subscription/status` | Abonnementen |
+| `GET`/`POST plans` · `PATCH plans/{plan}` | Pakketten met modules, limieten en transactiefee |
+| `GET finance` | Financiële totalen (MRR, ARR, volume, facturatie per maand) |
+| `GET invoices` · `POST invoices/prepare` · `GET invoices/export` · `GET invoices/{draft}` · `POST invoices/{draft}/approve` · `POST invoices/{draft}/void` · `POST`/`DELETE invoices/{draft}/adjustments…` | Facturatievoorbereiding (nooit automatisch verstuurd) |
+| `GET domains` · `POST domains/{id}/disable` · `POST domains/{id}/enable` | Domeinen van alle klanten |
+| `GET apps` · `GET`/`PATCH apps/{id}` · `POST apps/{id}/status` · `GET apps/{id}/manifest` · `POST apps/{id}/releases` · `PATCH apps/{id}/releases/{release}` | Eigen apps, levenscyclus, build-manifest, releaseregister |
+
+**Foutcodes**: `module_not_in_plan` (403), `plan_limit_reached` (403, met `limit`, `used`, `max`), `invalid_status_transition` (409), `build_number_not_increasing` (409), `app_not_editable` (409), `app_icon_missing` (422).
+
 ## 3. Versiebeheer
 
 - Major-versie in de URL: `/api/v1`. Een nieuwe major (`/v2`) alleen bij breaking changes; `v1` blijft minimaal **12 maanden** ondersteund na release van `v2`.
