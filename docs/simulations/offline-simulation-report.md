@@ -1,14 +1,19 @@
 # EventOS offline simulaties
 
-Uitgevoerd op 2026-12-05T07:30:08.314365Z — **12/12 scenario's geslaagd**, 58 controles.
+Uitgevoerd op 2026-12-05T08:09:06.892505Z — **12/12 scenario's geslaagd**, 63 controles.
 
 Echte componenten: Laravel-backend (MariaDB `eventos_sim`), Local Server als apart proces (SQLite, HTTPS met mTLS), drie POS-clients (eigen SQLite, P-256-sleutels). Internet- en LAN-storingen via TCP-proxies; crash via SIGKILL.
 
 ## ✅ 0. Registratie en configuratie (online)
 
-Local Server registreert zich met een eenmalige code en CSR, ontvangt een servercertificaat van de site-CA, de getekende configuratie (catalogus) en vooraf gereserveerde offline budgetten. Drie POS-toestellen registreren zich via de Local Server (mTLS-clientcertificaat). _(1.3 s)_
+Local Server registreert zich met een eenmalige code en CSR, ontvangt een servercertificaat van de site-CA, de getekende configuratie (catalogus) en vooraf gereserveerde offline budgetten. Drie POS-toestellen registreren zich via de Local Server (mTLS-clientcertificaat); een kassier meldt zich aan met de kassa-PIN, die de Local Server ook offline controleert. _(2.3 s)_
 
 - ✔ 3 POS-toestellen geregistreerd met een clientcertificaat van de site-CA
+- ✔ zonder aangemelde kassier geen verkoop (staff_not_signed_in)
+- ✔ kassa toont enkel medewerkers met rechten op dit verkooppunt (2)
+- ✔ foute kassa-PIN geweigerd (invalid_pin, nog 4 pogingen)
+- ✔ medewerker van een ander verkooppunt kan niet aanmelden (staff_not_allowed)
+- ✔ kassier aangemeld op de 3 toestellen met de kassa-PIN
 - ✔ Local Server ontving 4 getekende allocaties (Ed25519 geverifieerd)
 - ✔ cloud: wallet A € 150 gereserveerd (2100 → 2110), € 50 blijft beschikbaar
 - ✔ POS ontvangt de catalogus uit de getekende configuratie
@@ -17,7 +22,7 @@ Local Server registreert zich met een eenmalige code en CSR, ontvangt een server
 
 ## ✅ 1. DEMO — Internet valt uit
 
-De internetverbinding van de Local Server valt weg. Betalingen die binnen het vooraf gereserveerde budget vallen, worden lokaal geautoriseerd, getekend en in het lokale grootboek bewaard; na herstel worden ze gesynchroniseerd en gereconcilieerd. _(2.1 s)_
+De internetverbinding van de Local Server valt weg. Betalingen die binnen het vooraf gereserveerde budget vallen, worden lokaal geautoriseerd, getekend en in het lokale grootboek bewaard; na herstel worden ze gesynchroniseerd en gereconcilieerd. _(1.4 s)_
 
 - ✔ Local Server detecteert de storing (mode: offline)
 - ✔ 8 walletbetalingen goedgekeurd ZONDER internet (getekende autorisatie geverifieerd door de POS)
@@ -44,7 +49,7 @@ SIGKILL tijdens de werking, zonder internet. Al geautoriseerde betalingen staan 
 
 ## ✅ 3. POS verliest verbinding
 
-(a) LAN valt weg: de POS krijgt geen antwoord en toont NIET betaald. (b) Het verzoek komt aan maar het antwoord gaat verloren: opnieuw proberen met dezelfde tx levert dezelfde autorisatie op, één keer aangerekend. _(0.2 s)_
+(a) LAN valt weg: de POS krijgt geen antwoord en toont NIET betaald. (b) Het verzoek komt aan maar het antwoord gaat verloren: opnieuw proberen met dezelfde tx levert dezelfde autorisatie op, één keer aangerekend. _(1.2 s)_
 
 - ✔ (a) geen verbinding: NIET betaald, geen offline fallback op de POS
 - ✔ (a) geen nieuwe betaling zolang de vorige onbeslist is
@@ -56,7 +61,7 @@ SIGKILL tijdens de werking, zonder internet. Al geautoriseerde betalingen staan 
 
 ## ✅ 4. POS wordt opnieuw opgestart
 
-Een POS-toestel herstart midden in een betaling. De outbox en de toestelketen (seq, prev) staan in SQLite: na de herstart wordt de openstaande betaling afgehandeld en loopt de keten verder. _(0.2 s)_
+Een POS-toestel herstart midden in een betaling. De outbox en de toestelketen (seq, prev) staan in SQLite: na de herstart wordt de openstaande betaling afgehandeld en loopt de keten verder. _(1.2 s)_
 
 - ✔ na herstart staat de onbesliste betaling nog in de outbox
 - ✔ afgehandeld met dezelfde tx
@@ -92,14 +97,14 @@ Wallet D heeft € 10 offline budget. Drie terminals rekenen tegelijk € 3,50 a
 
 ## ✅ 8. Ingetrokken POS-toestel
 
-De organisator trekt een toestel in. Na de configuratie-update weigert de Local Server dat toestel (certificaat blijft technisch geldig, maar de fingerprint is niet langer actief). _(1.1 s)_
+De organisator trekt een toestel in. Na de configuratie-update weigert de Local Server dat toestel (certificaat blijft technisch geldig, maar de fingerprint is niet langer actief). _(0.3 s)_
 
 - ✔ organisator trekt Kassa 3 in
 - ✔ betaling van het ingetrokken toestel geweigerd
 
 ## ✅ 9. Tijdslimiet zonder cloudcontact
 
-Beleid: max. 1 minuut zonder cloudcontact. Na die tijd weigert de Local Server elke walletbetaling (geen onbeperkte offline periode); na herstel gaat het verder. _(64.0 s)_
+Beleid: max. 1 minuut zonder cloudcontact. Na die tijd weigert de Local Server elke walletbetaling (geen onbeperkte offline periode); na herstel gaat het verder. _(63.8 s)_
 
 - ✔ kort na de storing: nog goedgekeurd
 - ✔ na 1 minuut: geweigerd (offline_too_long)
@@ -107,12 +112,12 @@ Beleid: max. 1 minuut zonder cloudcontact. Na die tijd weigert de Local Server e
 
 ## ✅ 10. Terugroepen en afrekenen van een budget
 
-De organisator roept het offline budget van wallet A terug. De Local Server bevriest het, meldt het exacte verbruik en de cloud geeft enkel het ongebruikte deel terug aan de wallet. _(1.1 s)_
+De organisator roept het offline budget van wallet A terug. De Local Server bevriest het, meldt het exacte verbruik en de cloud geeft enkel het ongebruikte deel terug aan de wallet. _(2.1 s)_
 
 - ✔ organisator roept het budget terug
 - ✔ geen betalingen meer op het teruggeroepen budget
 - ✔ cloud: beschikbaar = € 200 − verbruik, niets meer gereserveerd
-- ℹ verbruikt: 5600; terug naar beschikbaar: 9400
+- ℹ verbruikt: 5600; terug naar beschikbaar: 9400; cloud: {"available":14400,"reserved_offline":0,"version":37,"as_of":"2026-12-05T08:10:35Z"}
 
 ## ✅ 11. Reconciliatie
 

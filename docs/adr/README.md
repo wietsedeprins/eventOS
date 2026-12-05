@@ -11,3 +11,4 @@ Formaat: context → beslissing → gevolgen. Status: *Voorgesteld*, *Aanvaard*,
 | [0005](0005-funds-via-psp-platform-model.md) | Gelden via PSP-platformmodel | Voorgesteld |
 | [0006](0006-monorepo.md) | Monorepo | Voorgesteld |
 | [0007](0007-offline-payments-only-against-reserved-allocations.md) | Offline betalingen alleen tegen vooraf gereserveerde allocaties | Aanvaard |
+| [0008](0008-pos-staff-sign-in-at-the-local-server.md) | Kassiers melden zich aan met een kassa-PIN die de Local Server controleert | Aanvaard |

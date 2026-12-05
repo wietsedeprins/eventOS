@@ -77,7 +77,7 @@ Elke grens heeft eigen **route-bestanden, middleware-stack, rate limits en OpenA
 
 **Edge (EventOS Local Server, Sprint 6)** — `Authorization: Bearer eosls_…` (behalve enroll)
 - `POST /edge/enroll` – eenmalige code + CSR → servercertificaat, site-CA, platformsleutel, token (throttled)
-- `GET /edge/config` – Ed25519-getekende configuratie (beleid, catalogus per terminal, toestellen)
+- `GET /edge/config` – Ed25519-getekende configuratie (beleid, catalogus per terminal, categorieën, toestellen, per terminal de medewerkers met hun kassa-PIN-hash)
 - `POST /edge/devices/enroll` – POS-registratie via de Local Server (code + CSR → clientcertificaat)
 - `POST /edge/allocations` 🔁 – offline budgetten reserveren (D 2100.W / C 2110.W), getekende toekenningen
 - `GET /edge/allocations` – status (terugroepen, gesloten) · `POST /edge/allocations/{id}/release` – afrekenen
@@ -149,6 +149,11 @@ Volledige specificatie: [`openapi/eventos-pos.yaml`](openapi/eventos-pos.yaml) (
 | `POST sales/{sale}/void` 🔁 · `POST sales/{sale}/refunds` 🔁 | Annuleren (`event.sales.void`, eigen verkoop binnen 10 min) · refund per regel of volledig (`event.refunds.create`) |
 
 **Foutcodes**: `price_changed` (409, met `expected_total`, `amount` en `lines`), `terminal_inactive`, `sale_not_voidable`, `void_window_expired`, `sale_already_refunded` (409); `product_unavailable`, `product_not_sold_here`, `price_missing`, `invalid_cart`, `unknown_line`, `refund_exceeds_line`, `user_cannot_sell` (422); niet toegewezen aan de terminal → 403.
+
+**Kassa-PIN (Sprint 7)** — eigen account, `auth:sanctum`
+- `PUT /me/pos-pin` `{current_password, pin, pin_confirmation}` → 204. Zes cijfers; zwakke PIN's (≤ 2 verschillende cijfers, oplopende of aflopende reeksen) → 422. Bcrypt; rate limit 10/min. `GET /me` toont alleen `pos_pin_set`.
+- `DELETE /me/pos-pin` → 204. Met de volgende configuratieversie kan de medewerker zich niet meer aanmelden op een kassa.
+- De POS-app gebruikt de cloud alleen bij de eenmalige toestelregistratie (`POST auth/login` met `device_name`, `GET me/organizations`, `GET organizations/{org}/events`, `GET …/pos/terminals`, `POST …/edge/devices`, `POST auth/logout`). Verkopen lopen altijd via de Local Server ([OFFLINE-PROTOCOL.md §6.6](OFFLINE-PROTOCOL.md)).
 
 ## 3. Versiebeheer
 

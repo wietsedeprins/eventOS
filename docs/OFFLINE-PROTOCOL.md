@@ -54,7 +54,9 @@ Enrollment vereist de cloud. Een nieuw toestel kan dus niet tijdens een internet
 - het evenement en de serveridentiteit;
 - het beleid (§7);
 - de verkooppunten met hun terminals en de catalogus tegen de **effectieve prijs** (verkooppuntprijs, anders standaardprijs; prijs-uuid, bedrag, btw, statiegeld);
-- de geregistreerde toestellen (uuid, terminal, vingerafdruk).
+- de geregistreerde toestellen (uuid, terminal, vingerafdruk);
+- de productcategorieën (uuid, naam) en per catalogusregel de categorie (Sprint 7, voor het productraster);
+- per terminal de medewerkers die er mogen verkopen (`staff: [{user, name, pin_hash}]`): actieve leden van de organisatie met een kassa-PIN die volgens de POS-rechten (verkooppunt of terminal, of eventbreed) toegang hebben. `pin_hash` is bcrypt; de hashes verlaten de Local Server nooit (§6.6).
 
 De versie is een hash van de inhoud. De Local Server verifieert de handtekening en past het document atomair toe. De POS haalt de catalogus van zijn terminal op via `GET /v1/catalog`.
 
@@ -80,12 +82,13 @@ Een allocatie van een Local Server kan **niet** door de bezoeker of via de gewon
  "seq":7,"prev":"<sha256 van het vorige toestelrecord>","at":"2026-12-05T07:14:28.009Z",
  "qr":"EOS1:<medium>:<stap>:<code>",
  "lines":[{"product":"<uuid>","price":"<uuid>","qty":2,"unit":300,"vat":"21","deposit":50}],
- "amount":700,"currency":"EUR"}
+ "amount":700,"currency":"EUR","staff":"<uuid van de aangemelde kassier>"}
 ```
 
 - `POST /v1/payments` met `{payload, signature}`. `payload` is de **exacte JSON-string**. De handtekening is ES256 (DER, base64url zonder padding) over precies die bytes. Er is geen canonicalisatie nodig: de bytes worden nooit opnieuw opgebouwd.
 - `seq`/`prev` vormen de hash-chain van het toestel. Genesis is 64 nullen. Tijden hebben de vorm `Y-m-d\TH:i:s.v\Z` (UTC).
 - De POS slaat het verzoek **eerst in zijn outbox** op (SQLite) en verstuurt het pas daarna.
+- `staff` (Sprint 7) is de medewerker die op dit toestel aangemeld is (§6.6). Het veld valt onder de handtekening.
 
 ### 6.2 Controles op de Local Server (in deze volgorde, alles binnen `BEGIN IMMEDIATE`)
 
@@ -93,6 +96,7 @@ Een allocatie van een Local Server kan **niet** door de bezoeker of via de gewon
 2. **Idempotentie op `tx`**:
    - hetzelfde verzoek (zelfde request-hash) geeft dezelfde ondertekende autorisatie terug (`replay`);
    - een andere inhoud met dezelfde `tx` wordt geweigerd: `tx_reused`.
+2b. Kassier: voor dit toestel moet een actieve sessie bestaan van precies de `staff` uit het verzoek, en die medewerker moet in de configuratie bij deze terminal staan. Anders 401 `staff_not_signed_in` of 403 `staff_not_allowed`.
 3. Toestelketen: `seq` = laatste + 1 en `prev` = laatste hash. Anders volgt 409 `sequence_mismatch` met `expected`. Het tijdstip moet binnen `clock_skew_seconds` liggen.
 4. Tijdslimiet: als het laatste cloudcontact langer dan `max_offline_minutes` geleden is, volgt `offline_too_long`.
 5. Prijzen: elke regel moet bestaan in de getekende catalogus van die terminal. Het totaal wordt herberekend (btw half-to-even, statiegeld zonder btw) en moet gelijk zijn aan `amount`.
@@ -132,6 +136,21 @@ Tekening: ES256 met de serversleutel, waarvan het certificaat van de site-CA kom
 | ↳ `abandonPending()` (klant is weg) | | Alleen `GET /v1/payments/{tx}`. Bestaat hij niet, dan is hij afgebroken en **niet** aangerekend. Bestaat hij wel, dan komt de autorisatie terug. Er wordt nooit opnieuw geautoriseerd. |
 
 Een POS-herstart verandert niets: outbox, sleutel en keten staan in SQLite.
+
+### 6.6 Kassiers en kassa-PIN (Sprint 7, ADR-0008)
+
+Een toestel wordt eenmalig door een beheerder geregistreerd (§3). Daarna meldt een **medewerker** zich aan met een persoonlijke kassa-PIN van 6 cijfers, die hij in zijn EventOS-profiel instelt (`PUT /me/pos-pin`, met zijn wachtwoord; zwakke PIN's worden geweigerd).
+
+| Endpoint (Local Server, mTLS) | Doel |
+|---|---|
+| `GET /v1/staff` | Namen van wie deze terminal mag bedienen (geen hashes). |
+| `POST /v1/staff/login` `{staff, pin}` | Controleert de PIN (bcrypt) tegen de getekende configuratie, ook zonder internet. Opent de sessie van dit toestel (12 u, één per toestel). Fout: 401 `invalid_pin` met `attempts_left`; na 5 fouten per medewerker of 20 per toestel 5 min `pin_locked`. De PIN en de hash komen nooit in de audit log. |
+| `POST /v1/staff/logout` | Sluit de sessie. |
+| `GET /v1/device/state` | Modus (`online` / `offline` / `locked`), niet-gesynchroniseerde betalingen van dit toestel, laatste cloudcontact, configuratieversie, sessie. |
+| `GET /v1/device/transactions?limit=` | Eigen autorisaties met hun sync-status (`pending` / `synced`). |
+| `GET /v1/catalog` | Ook evenement, verkooppunt, terminal, toestel (namen) en de gebruikte categorieën. |
+
+In de cloud wordt `staff` bij de synchronisatie de kassier van de verkoop (`sale.user_id`) als die medewerker de terminal volgens de huidige POS-rechten mag gebruiken. Anders wordt de transactie geboekt (de Local Server heeft het geld al geautoriseerd) en gemarkeerd: `staff_not_allowed`, of `staff_missing` zonder `staff`.
 
 ## 7. Limieten (beleid per evenement)
 
@@ -190,6 +209,8 @@ WAL, `synchronous=FULL`, één bestand per Local Server. Tabellen:
 | `transactions` | Beide payloads en handtekeningen, sync-status |
 | `batches` | Openstaande en bevestigde sync-batches |
 | `audit_log` | Elke beslissing |
+| `staff_sessions` | Aangemelde medewerker per toestel, met vervaltijd |
+| `pin_attempts` | Mislukte PIN-pogingen en blokkering per toestel en medewerker |
 
 Een autorisatie is pas zichtbaar voor de POS als ze gecommit is. Zo overleeft ze een stroomonderbreking (gesimuleerd met SIGKILL).
 
@@ -211,4 +232,5 @@ Een autorisatie is pas zichtbaar voor de POS als ze gecommit is. Zo overleeft ze
 | Cloud | Enrollment, sync, conflicten, afrekenen, terugroepen, onderhoud, tenantgrenzen | `apps/backend/tests/Feature/Edge` |
 | Gedeelde vectoren | PHP ↔ Dart: zelfde bytes, hashes, totalen en handtekeningen | `docs/test-vectors/offline-v2.json` |
 | Local Server | Autorisatieregels, idempotentie, ketens, limieten, budget | `apps/local-server/test` |
+| POS-app (Flutter) | Integratietests QR-scanning, verkoop, offline transacties en herstel na crash, tegen de echte backend en Local Server (`tool/pos_test_env.dart`) | `apps/pos-app/integration_test` |
 | End-to-end simulaties | Echte backend, Local Server als proces, drie POS-clients, TCP-proxies die internet en LAN onderbreken (of alleen het antwoord laten wegvallen), SIGKILL. Scenario's: internet valt uit, Local Server valt uit, POS verliest verbinding, POS herstart, dubbele verzending, onderbroken sync, twee terminals op één budget, ingetrokken toestel, tijdslimiet, terugroepen en afrekenen, reconciliatie. | `apps/local-server/tool/simulate.dart` |

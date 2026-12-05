@@ -60,6 +60,9 @@
 - RBAC met permissies per resource en optioneel per event; standaardrollen: *Owner, Admin, Finance, Event Manager, Stand Manager, Support (read-only), Accountant (read-only)*.
 - Gevoelige acties (refund boven drempel, ledger-correctie, payout-gegevens wijzigen, API-key aanmaken) vereisen **step-up authenticatie** (opnieuw MFA).
 
+- **POS-toestellen (Sprint 7, ADR-0008)**: een toestel wordt eenmalig door een beheerder geregistreerd (cloudlogin, daarna wordt dat token ingetrokken: de kassa bewaart geen cloudcredential). De privésleutel van het toestel staat in de beveiligde opslag van het platform (Android Keystore / iOS Keychain, `this_device_only`), niet in de database. Back-up en apparaatoverdracht van de app-data zijn uitgeschakeld. Medewerkers melden zich aan met een persoonlijke kassa-PIN (6 cijfers, bcrypt, zwakke PIN's geweigerd) die de Local Server controleert, ook offline: 5 fouten per medewerker of 20 per toestel → 5 min blokkering. Elke betaling draagt de kassier; de Local Server weigert zonder sessie of zonder rechten op die terminal. De app vergrendelt na inactiviteit en zodra ze naar de achtergrond gaat; ontgrendelen vraagt opnieuw de PIN.
+- **Logs van de kassa**: nooit QR-codes, wallet- of medium-id's, bedragen, PIN's, tokens of sleutels. Alles wat naar de log gaat (ook Flutter-foutmeldingen) passeert een redactiefilter; gestructureerde velden met gevoelige namen vallen weg (getest in `apps/pos-app/test/log_test.dart`).
+
 ### 4.2 Data
 - In transit: TLS overal, HSTS (preload), mTLS voor Local Server en tussen interne diensten waar ze over het netwerk gaan.
 - At rest: volume-encryptie op VPS; back-ups versleuteld (age/GPG) vóór upload; app-level encryptie (Laravel `encrypted` casts met aparte sleutel, key-rotatie ondersteund) voor IBAN, telefoonnummer, integratie-credentials, webhook-secrets.

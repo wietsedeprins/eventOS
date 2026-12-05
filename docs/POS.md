@@ -70,6 +70,14 @@ Btw bij een refund per regel: `btw(reeds terug + aantal) − btw(reeds terug)`, 
 
 Reconciliatie check 8 (`sales`): per verkoop is de boeking op 2100 gelijk aan het bedrag, tellen de bonregels op tot het bedrag, en tellen de refunds op tot `refunded_amount` (≤ bedrag).
 
+## 5b. Kassa-app (Sprint 7)
+
+De native kassa ([`apps/pos-app`](../apps/pos-app/README.md), Flutter, iOS en Android) verkoopt altijd via de EventOS Local Server ([OFFLINE-PROTOCOL.md](OFFLINE-PROTOCOL.md)), ook als het internet wegvalt. De cloud-endpoints hierboven blijven bestaan voor beheer, rapportering en de webkassa.
+
+- **Kassier**: medewerker meldt zich aan met een kassa-PIN (`PUT /me/pos-pin`). Wie welke terminal mag bedienen volgt dezelfde rechten als §2 (toewijzing aan verkooppunt of terminal, of eventbreed recht). De Local Server krijgt die lijst in de getekende configuratie.
+- **Bon en attributie**: een offline verkoop krijgt bij de synchronisatie de kassier als `user_id`. Mag die de terminal (niet meer) gebruiken, dan wordt de verkoop toch geboekt maar gemarkeerd (`staff_not_allowed` / `staff_missing`) voor controle.
+- **Prijzen**: het productraster komt uit de getekende catalogus van de terminal (met categorieën); de Local Server rekent elk totaal na.
+
 ## 6. Tests
 
 | Bestand | Wat |
@@ -77,4 +85,6 @@ Reconciliatie check 8 (`sales`): per verkoop is de boeking op 2100 gelijk aan he
 | `tests/Feature/Pos/CatalogTest.php` | Categorieën, producten, btw-validatie, prijshistoriek, prijsuitzondering per verkooppunt, (de)activeren, verborgen/ontkoppelde producten, staff mag lezen maar niet wijzigen |
 | `tests/Feature/Pos/SaleFlowTest.php` | Winkelmandje, afrekenen, bon en koppeling aan transactie; prijswijziging vóór betaling (`price_changed`, snapshot); dubbele betaalverzoeken; terminaltoewijzing en beperkte rechten; annuleren en refunds volgens rechten; historiek |
 | `tests/Feature/Pos/PosTenantIsolationTest.php` | Elk catalogus-, POS- en verkoopendpoint met identifiers van een andere organisatie (via hun én onze URL-ruimte) en van een ander evenement → 404, niets gewijzigd |
+| `tests/Feature/Edge/StaffSignInTest.php` | Kassa-PIN instellen (wachtwoord, zwakke PIN's), medewerkers per terminal in de getekende configuratie (rechten, geen PIN, andere organisatie), categorieën, kassier-attributie en vlaggen bij offline verkopen |
+| `apps/pos-app/integration_test` | Kassa-app tegen de echte backend en Local Server: QR-scanning, verkoop, offline transacties, vergrendeling, herstel na crash |
 | `tests/Concurrency/ConcurrentPaymentsTest.php` | Echte parallelle processen: 10 verkopen op 2 terminals (bonnummers zonder gaten, saldo exact 0), prijswijziging midden in een rush (nooit een onbevestigde prijs aangerekend), dezelfde sleutel vanaf twee terminals tegelijk (één betaling), plus de Sprint 4-scenario's |
