@@ -1,4 +1,4 @@
-# ADR-0009: Eventinhoud als één versiebundel met ETag, pushmeldingen via anonieme toestellen
+# ADR-0010: Eventinhoud als één versiebundel met ETag, pushmeldingen via anonieme toestellen
 
 **Status**: Aanvaard (Sprint 9)
 

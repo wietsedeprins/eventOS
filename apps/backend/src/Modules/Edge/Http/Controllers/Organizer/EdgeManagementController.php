@@ -5,13 +5,16 @@ declare(strict_types=1);
 namespace EventOS\Modules\Edge\Http\Controllers\Organizer;
 
 use EventOS\Modules\Audit\AuditLogger;
+use EventOS\Modules\Edge\Actions\BuildSyncStatus;
 use EventOS\Modules\Edge\Actions\ManageAllocations;
 use EventOS\Modules\Edge\Actions\ManageEnrollment;
 use EventOS\Modules\Edge\Actions\ResolveConflict;
+use EventOS\Modules\Edge\Actions\ResolveSyncAnomaly;
 use EventOS\Modules\Edge\Models\LocalServer;
 use EventOS\Modules\Edge\Models\OfflinePolicy;
 use EventOS\Modules\Edge\Models\OfflineTransaction;
 use EventOS\Modules\Edge\Models\PosDevice;
+use EventOS\Modules\Edge\Models\SyncAnomaly;
 use EventOS\Modules\Events\Models\Event;
 use EventOS\Modules\Identity\Models\User;
 use EventOS\Modules\Pos\Models\Terminal;
@@ -160,6 +163,58 @@ final class EdgeManagementController
         return response()->json(['data' => self::transaction($resolved->load(['wallet:id,uuid', 'device:id,uuid,name', 'localServer:id,uuid,name', 'reservation:id,uuid', 'sale:id,uuid']))]);
     }
 
+    /** Synchronization status per local server (Sprint 8). */
+    public function syncStatus(Organization $organization, Event $event, BuildSyncStatus $status): JsonResponse
+    {
+        Gate::authorize('managePos', $event);
+
+        return response()->json(['data' => $status->forEvent($event)]);
+    }
+
+    /** The sync anomaly register: quarantined records and transactions with review flags. */
+    public function anomalies(Request $request, Organization $organization, Event $event): JsonResponse
+    {
+        Gate::authorize('managePos', $event);
+        $filters = $request->validate([
+            'status' => ['nullable', Rule::in([SyncAnomaly::OPEN, SyncAnomaly::RESOLVED])],
+            'kind' => ['nullable', Rule::in([SyncAnomaly::QUARANTINE, SyncAnomaly::REVIEW])],
+            'server' => ['nullable', 'uuid'],
+        ]);
+        $rows = SyncAnomaly::query()->with(['localServer:id,uuid,name', 'transaction:id,uuid,status'])
+            ->where('event_id', $event->id)
+            ->when($filters['status'] ?? null, fn ($q, $v) => $q->where('status', $v))
+            ->when($filters['kind'] ?? null, fn ($q, $v) => $q->where('kind', $v))
+            ->when($filters['server'] ?? null, fn ($q, $v) => $q->whereIn('local_server_id', LocalServer::query()->where('uuid', $v)->select('id')))
+            ->orderByDesc('id')->paginate(50);
+
+        return response()->json([
+            'data' => collect($rows->items())->map(fn (SyncAnomaly $a) => self::anomaly($a, false))->all(),
+            'meta' => ['current_page' => $rows->currentPage(), 'last_page' => $rows->lastPage(), 'total' => $rows->total()],
+        ]);
+    }
+
+    public function anomalyDetail(Organization $organization, Event $event, string $anomaly): JsonResponse
+    {
+        Gate::authorize('managePos', $event);
+        $model = SyncAnomaly::query()->with(['localServer:id,uuid,name', 'transaction:id,uuid,status'])->where('event_id', $event->id)->where('uuid', $anomaly)->firstOrFail();
+
+        return response()->json(['data' => self::anomaly($model, true)]);
+    }
+
+    public function resolveAnomaly(Request $request, Organization $organization, Event $event, string $anomaly, ResolveSyncAnomaly $resolve): JsonResponse
+    {
+        Gate::authorize('managePos', $event);
+        Gate::authorize('viewFinance', $event);
+        $data = $request->validate([
+            'action' => ['required', Rule::in(['dismiss', 'reprocess', 'acknowledge'])],
+            'note' => ['required', 'string', 'min:5', 'max:500'],
+        ]);
+        $model = SyncAnomaly::query()->where('event_id', $event->id)->where('uuid', $anomaly)->firstOrFail();
+        $outcome = $resolve($model, $data['action'], $data['note'], self::user($request));
+
+        return response()->json(['data' => self::anomaly($outcome['anomaly']->load(['localServer:id,uuid,name', 'transaction:id,uuid,status']), false) + ['reprocess_result' => $outcome['result']]]);
+    }
+
     public function recall(Request $request, Organization $organization, Event $event, string $allocation, ManageAllocations $allocations): JsonResponse
     {
         Gate::authorize('managePos', $event);
@@ -237,6 +292,35 @@ final class EdgeManagementController
             'resolved_at' => $t->resolved_at?->toIso8601String(),
             'resolution_note' => $t->resolution_note,
         ];
+    }
+
+    /** @return array<string, mixed> */
+    private static function anomaly(SyncAnomaly $a, bool $withRecord): array
+    {
+        return array_filter([
+            'id' => $a->uuid,
+            'kind' => $a->kind,
+            'code' => $a->code,
+            'flags' => $a->flags ?? [],
+            'status' => $a->status,
+            'local_server' => ['id' => $a->localServer->uuid, 'name' => $a->localServer->name],
+            'tx' => $a->tx,
+            'transaction' => $a->transaction !== null ? ['id' => $a->transaction->uuid, 'status' => $a->transaction->status] : null,
+            'server_seq' => $a->server_seq,
+            'device_seq' => $a->device_seq,
+            'amount' => $a->amount,
+            'allocation' => $a->allocation_uuid,
+            'wallet' => $a->wallet_uuid,
+            'device' => $a->device_uuid,
+            'batch' => $a->batch_uuid,
+            'occurrences' => $a->occurrences,
+            'first_seen_at' => $a->first_seen_at->toIso8601String(),
+            'last_seen_at' => $a->last_seen_at->toIso8601String(),
+            'resolution' => $a->resolution,
+            'resolved_at' => $a->resolved_at?->toIso8601String(),
+            'resolution_note' => $a->resolution_note,
+            'record' => $withRecord && $a->record !== null ? json_decode($a->record, true) : null,
+        ], fn ($v) => $v !== null);
     }
 
     private static function user(Request $request): User

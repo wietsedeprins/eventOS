@@ -170,7 +170,10 @@ class StaffSignInTest extends TestCase
 
         $this->sync([$this->record($allocation, [['product' => $beer, 'qty' => 1]], ['staff' => 'not-a-uuid'])])->assertOk()
             ->assertJsonPath('data.results.0.status', 'rejected')->assertJsonPath('data.results.0.code', 'malformed');
-        $this->assertSame('balanced', $this->reconcile()->status);
+        // The malformed record is quarantined: the only difference, never booked.
+        $run = $this->reconcile();
+        $this->assertSame(['offline_sync'], array_values(array_unique(array_column($run->discrepancies, 'check'))));
+        $this->assertSame(1, $run->totals['offline_quarantined']);
     }
 
     private function inOrgCreate(callable $callback): mixed
