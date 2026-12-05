@@ -155,6 +155,36 @@ Volledige specificatie: [`openapi/eventos-pos.yaml`](openapi/eventos-pos.yaml) (
 - `DELETE /me/pos-pin` → 204. Met de volgende configuratieversie kan de medewerker zich niet meer aanmelden op een kassa.
 - De POS-app gebruikt de cloud alleen bij de eenmalige toestelregistratie (`POST auth/login` met `device_name`, `GET me/organizations`, `GET organizations/{org}/events`, `GET …/pos/terminals`, `POST …/edge/devices`, `POST auth/logout`). Verkopen lopen altijd via de Local Server ([OFFLINE-PROTOCOL.md §6.6](OFFLINE-PROTOCOL.md)).
 
+### 2.4 Event experience (Sprint 9)
+
+Model, offline-bundel, push en toegankelijkheid: [`EVENT-EXPERIENCE.md`](EVENT-EXPERIENCE.md). Vertaalbare velden zijn objecten per taal (`{"nl": "…", "en": "…"}`); de standaardtaal is verplicht en alleen ingeschakelde talen zijn toegelaten.
+
+**Beheer** onder `/organizations/{organization}/events/{event}` (bekijken: `event.view`, wijzigen: `event.content.manage`):
+
+| Methode en pad | Wat |
+|---|---|
+| `GET`/`PATCH experience` · `POST`/`DELETE experience/logo` | Talen, standaardtaal, kleuren, contact en noodnummer, logo |
+| `GET program` | Podia, artiesten en optredens |
+| `POST stages` · `PATCH`/`DELETE stages/{stage}` | Podia |
+| `POST artists` · `PATCH`/`DELETE artists/{artist}` · `POST`/`DELETE artists/{artist}/image` | Artiesten en foto |
+| `POST performances` · `PATCH`/`DELETE performances/{performance}` | Optredens. Overlap op hetzelfde podium → 422. Wijziging van tijd, podium of annulering stuurt een push naar wie het optreden als favoriet heeft (`push_error` bij een geweigerde push; de wijziging blijft bewaard) |
+| `GET info` · `POST info/reorder` | Infopagina's en FAQ, volgorde |
+| `POST info-pages` · `PATCH`/`DELETE info-pages/{infoPage}` | Praktische informatie |
+| `POST faq` · `PATCH`/`DELETE faq/{faq}` | FAQ |
+| `GET`/`POST news` · `PATCH`/`DELETE news/{news}` | Nieuws (`publish`: `now`, `draft` of een ISO-tijdstip voor gepland publiceren; `push: true` stuurt één melding) |
+| `GET`/`POST push` | Verzonden meldingen · losse melding (`title` ≤ 65, `body` ≤ 240 tekens per taal) |
+
+**Publiek** onder `/public` (geen login):
+
+| Methode en pad | Wat |
+|---|---|
+| `GET events/{event}/content` | Inhoudsbundel met `ETag`; `If-None-Match` → `304`. Concept of onbekend → `404`. Rate limit `event-content` (120/min) |
+| `POST push-devices` | Anoniem toestel registreren (`platform`, `token`, `locale`, `app_version`) → `{id, secret}` (secret maar één keer zichtbaar) |
+| `PATCH`/`DELETE push-devices/{id}` | Token of taal bijwerken · toestel verwijderen (header `X-Device-Secret`) |
+| `PUT`/`DELETE push-devices/{id}/subscriptions/{event}` | Volgen met `news`, `program_changes`, `favorites[]` · stoppen met volgen |
+
+**Foutcodes**: `push_limit_reached` (429, meer dan `EVENTOS_PUSH_MAX_PER_HOUR` meldingen per evenement per uur); fout `X-Device-Secret` of onbekend toestel → 404.
+
 ## 3. Versiebeheer
 
 - Major-versie in de URL: `/api/v1`. Een nieuwe major (`/v2`) alleen bij breaking changes; `v1` blijft minimaal **12 maanden** ondersteund na release van `v2`.

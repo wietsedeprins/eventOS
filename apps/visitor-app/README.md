@@ -14,6 +14,21 @@ Bezoekers maken een account, kiezen een evenement (de app neemt dan de huisstijl
 | QR | Persoonlijke QR-code (geheim in secure storage), code vernieuwt elke 30 s lokaal, QR-code vernieuwen, verloren QR-code blokkeren |
 | Offline | Events, walletsnapshot en historiek in SQLite; synchronisatiestatus bovenaan elk scherm; QR-code werkt offline |
 
+## Event experience (Sprint 9)
+
+Ook zonder account: kies een evenement en de app toont het programma, nieuws en info. Zie [docs/EVENT-EXPERIENCE.md](../../docs/EVENT-EXPERIENCE.md).
+
+| Tabblad | Wat |
+|---|---|
+| Programma | Per festivaldag (optredens tot 06:00 horen bij de dag ervoor), podium, "nu bezig", gewijzigd en geannuleerd; artiestenpagina's; favorieten (hartje) met filter "Mijn favorieten" |
+| Nieuws | Nieuwsberichten van de organisator, vastgepinde bovenaan |
+| Info | Noodnummer, praktische informatie, FAQ, contact en sociale media, keuzes voor pushmeldingen (nieuws, wijzigingen aan favorieten) |
+
+- **Offline.** De inhoudsbundel staat in SQLite en wordt met `If-None-Match` gesynchroniseerd bij opstart, terugkeer naar de app, herstel van de verbinding, een pushmelding en elke 10 minuten. Favorieten en meldingskeuzes worden lokaal bewaard en verstuurd zodra er verbinding is.
+- **Talen.** De app volgt de taal van het toestel (Nederlands, Engels, Frans; anders Nederlands). Teksten staan in `lib/l10n/app_*.arb` (gen-l10n, `flutter gen-l10n`). Inhoud valt terug op de standaardtaal van het evenement. De bestaande wallet- en accountschermen zijn nog alleen in het Nederlands.
+- **Branding.** Kleuren en logo van het evenement bepalen het thema.
+- **Push** (Firebase Cloud Messaging) staat alleen aan met de `FIREBASE_*` dart-defines hieronder; anders werkt alles behalve pushmeldingen. Voor iOS zijn ook een APNs-sleutel in Firebase en de capability Push Notifications nodig.
+
 ## Architectuur
 
 Feature-based, met per feature `data` / `domain` / `application` / `presentation`:
@@ -69,6 +84,7 @@ Start de backend lokaal met demodata (`php artisan eventos:demo` en `php artisan
 | `API_BASE_URL` | Basis-URL van de API, inclusief `/api/v1` |
 | `APP_VERSION` | Versie die als toestelinformatie wordt meegestuurd |
 | `SNAPSHOT_PUBLIC_KEYS` | Optioneel: vastgepinde snapshot-sleutels `kid:key[,kid:key]` |
+| `FIREBASE_PROJECT_ID`, `FIREBASE_API_KEY`, `FIREBASE_APP_ID`, `FIREBASE_SENDER_ID` | Optioneel: pushmeldingen via Firebase (alle vier nodig; de app-id verschilt per platform) |
 
 Debug-builds op Android mogen naar een `http://`-ontwikkelserver; release-builds alleen HTTPS. iOS staat enkel lokaal netwerkverkeer zonder TLS toe.
 
@@ -85,6 +101,9 @@ flutter test
 | `test/features/auth/login_page_test.dart` | formuliervalidatie |
 | `test/core/offline_storage_test.dart` | eventcache offline (lijst, detail, zoeken), opruimen van niet-publieke events, gekozen evenement, snapshot offline, gemanipuleerde/ongetekende/verwisselde snapshots, versiecontrole, historiek offline, opwaarderen zonder saldowijziging, wissen bij afmelden |
 | `test/features/qr/qr_test.dart` | EOS1-testvectoren (gedeeld met de backend), rotatie per 30 s, geheim enkel in secure storage, vernieuwen, blokkeren (ook als de server al geblokkeerd heeft, en offline), onbekend formaat, opruimen bij blokkering op een ander toestel, roterende QR-widget |
+
+| `test/features/experience/content_repository_test.dart` | inhoudsbundel bewaren en met ETag hervalideren, offline terugvallen, `404` wist de kopie, taalterugval, festivaldag na middernacht, favorieten lokaal (te synchroniseren, opgeschoond, blijven na afmelden), pushregistratie met secret, opnieuw registreren na `404` |
+| `test/features/experience/experience_pages_test.dart` | festivaldagen en late optredens, status, favoriet toevoegen en filteren, offline gewijzigde favorieten later versturen, Engels en Frans met terugval, toegankelijkheidsrichtlijnen (tikdoelen, labels, contrast), 200 % tekst, geen evenement gekozen |
 
 De testvectoren in `test/fixtures` zijn kopieën van [`docs/test-vectors`](../../docs/test-vectors); de backend controleert dat ze identiek zijn.
 
