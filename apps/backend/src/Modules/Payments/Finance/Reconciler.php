@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace EventOS\Modules\Payments\Finance;
 
+use EventOS\Modules\Edge\Actions\BuildSyncStatus;
+use EventOS\Modules\Edge\Models\LocalServer;
 use EventOS\Modules\Identity\Models\User;
 use EventOS\Modules\Ledger\Enums\AccountCode;
 use EventOS\Modules\Ledger\LedgerService;
@@ -31,12 +33,20 @@ use Illuminate\Support\Str;
  *                         add up to refunded_amount (≤ amount)
  *  9. offline_allocations consumed of each local-server allocation = offline sales booked from it (D 2110), ≤ amount
  * 10. webhooks            failed webhook deliveries of the organization
+ * 11. offline_sync        what local servers authorized but the cloud did not book (Sprint 8):
+ *                         open quarantined records, open conflicts and missing server_seq
+ *                         ranges — local and central figures differ until a person decides
+ *
+ * Every run registers its differences in the discrepancy register (DiscrepancyRegister):
+ * open until a person resolves them with a note; never corrected automatically.
  */
 final class Reconciler
 {
     public function __construct(
         private readonly TenantContext $tenant,
         private readonly LedgerService $ledger,
+        private readonly DiscrepancyRegister $register,
+        private readonly BuildSyncStatus $syncStatus,
     ) {}
 
     public function run(?User $user = null): FinancialReconciliation
@@ -192,7 +202,30 @@ final class Reconciler
             $add('webhooks', $uuid, 'processed', 'failed');
         }
 
-        return FinancialReconciliation::query()->create([
+        // 11. Offline sync: authorized at a local server, not (yet) booked centrally.
+        $quarantined = DB::table('edge_sync_anomalies')->where('organization_id', $org)->where('kind', 'quarantine')->where('status', 'open')
+            ->orderBy('id')->get(['uuid', 'code', 'amount']);
+        foreach ($quarantined as $q) {
+            $add('offline_sync', 'quarantine:'.$q->uuid, $q->amount !== null ? (int) $q->amount : null, 0, 'quarantined record ('.$q->code.')');
+        }
+        $conflicts = DB::table('offline_transactions')->where('organization_id', $org)->where('status', 'conflict')->orderBy('id')->get(['uuid', 'amount', 'conflict_code']);
+        foreach ($conflicts as $c) {
+            $add('offline_sync', 'conflict:'.$c->uuid, (int) $c->amount, 0, 'offline conflict ('.$c->conflict_code.') awaiting a decision');
+        }
+        $missing = 0;
+        foreach (LocalServer::query()->where('last_server_seq', '>', 0)->get() as $server) {
+            foreach ($this->syncStatus->gaps($server) as $gap) {
+                $missing += $gap['to'] - $gap['from'] + 1;
+                $add('offline_sync', $server->uuid.':seq:'.$gap['from'].'-'.$gap['to'], 'received', 'missing', 'server_seq range not received');
+            }
+        }
+        $totals['offline_quarantined'] = $quarantined->count();
+        $totals['offline_quarantined_amount'] = (int) $quarantined->sum('amount');
+        $totals['offline_conflicts'] = $conflicts->count();
+        $totals['offline_conflict_amount'] = (int) $conflicts->sum('amount');
+        $totals['offline_missing_records'] = $missing;
+
+        $run = FinancialReconciliation::query()->create([
             'uuid' => (string) Str::uuid7(),
             'status' => $discrepancies === [] ? 'balanced' : 'discrepancies',
             'totals' => $totals,
@@ -203,6 +236,9 @@ final class Reconciler
             'started_at' => $started,
             'completed_at' => now(),
         ]);
+        $this->register->register($run);
+
+        return $run;
     }
 
     /** @return array<string, int> */

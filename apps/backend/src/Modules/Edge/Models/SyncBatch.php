@@ -27,6 +27,6 @@ class SyncBatch extends Model
 
     protected function casts(): array
     {
-        return ['results' => 'array', 'record_count' => 'integer'];
+        return ['results' => 'array', 'summary' => 'array', 'record_count' => 'integer'];
     }
 }

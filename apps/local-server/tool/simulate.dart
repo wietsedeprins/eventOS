@@ -395,6 +395,13 @@ Future<void> main(List<String> argv) async {
       final status = (await cloud.get('edge/status'))['data'] as Map<String, dynamic>;
       s.note('cloud: ${jsonEncode(status['transactions'])}; gemarkeerd voor controle: ${status['flagged_transactions']}');
       s.check(status['flagged_transactions'] == 0, 'geen ketenbreuken of tijdsafwijkingen gemarkeerd');
+      // Sprint 8: central synchronization status.
+      final sync = (await cloud.get('edge/sync-status'))['data'] as Map<String, dynamic>;
+      final server = (sync['servers'] as List).first as Map<String, dynamic>;
+      s.note('sync-status: ${server['state']}; cloud seq ${server['cloud_server_seq']}, lokaal ${server['local_server_seq']}; '
+          'batches ${jsonEncode(server['batches'])}');
+      s.check(server['state'] == 'in_sync' && (server['gaps'] as List).isEmpty, 'synchronisatiestatus: in_sync, geen ontbrekende records');
+      s.check(sync['totals']['open_quarantine'] == 0, 'niets in quarantaine');
     });
   } finally {
     await ls.stop();

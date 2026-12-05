@@ -230,6 +230,25 @@ Zie `docs/OFFLINE-PROTOCOL.md` §5 en §8–9. Allocaties voor een Local Server:
 
 `eventos:finance:maintain` (elke 5 minuten) sluit verlopen betalingen af na controle bij de provider, probeert onbeantwoorde refunds opnieuw en geeft verlopen reserveringen vrij.
 
-### 8.8 Tests
+### 8.8 Synchronisatie en reconciliatie (Sprint 8)
 
-`tests/Feature/Payments/*` (dubbele webhook, dubbele betaalopdracht, onvoldoende saldo, mislukte opwaardering, refunds, walletblokkering, reserveringen, kaartdata, tenantgrenzen, reconciliatie) en `tests/Concurrency/ConcurrentPaymentsTest` — echte parallelle PHP-processen tegen een aparte database (`eventos_concurrency`): 8 gelijktijdige aankopen op een te klein saldo, 6× dezelfde aankoop, 6× dezelfde webhook, 6× hetzelfde betaalverzoek en gemengde aankopen + opwaardering.
+- **Check 11 `offline_sync`**: wat een Local Server autoriseerde en de cloud niet boekte. Dat zijn open records in quarantaine (verwacht = geclaimd bedrag, werkelijk = 0), open conflicten en ontbrekende `server_seq`-reeksen.
+- **Register van reconciliatieverschillen** (`financial_discrepancies`, [ADR-0009](adr/0009-no-automatic-correction-of-financial-differences.md)):
+  - Elke run registreert haar verschillen, ontdubbeld (`occurrences`), met het evenement waar de referentie naar wijst.
+  - Wat een latere run niet meer vindt, krijgt `cleared_at`, maar blijft open.
+  - Afsluiten gaat via `POST /organizations/{org}/finance/discrepancies/{id}/resolve`, met `resolution` = `explained` of `corrected`. Een notitie van minstens 10 tekens is verplicht. Bij `corrected` hoort een `correction_reference`. Het recht is `finance.view`, de actie wordt geauditeerd en er wordt **niets geboekt**.
+- **Omzetrapport**:
+  - `GET …/events/{event}/finance/revenue` (recht `event.finance.view`) geeft:
+    - de omzet: bruto, terugbetaald, netto, btw, statiegeld en de netto-omzet excl. btw uit 4000;
+    - de omzet per verkooppunt en per terminal, telkens online en offline;
+    - de online en offline verkopen;
+    - de opwaarderingen per kanaal;
+    - de refunds;
+    - de openstaande offline allocaties, met het saldo van 2110;
+    - de reconciliatieverschillen, inclusief de offline sync-stand.
+  - `GET /organizations/{org}/finance/revenue` geeft de omzet per evenement.
+  - Elke query filtert expliciet op organisatie én evenement.
+
+### 8.9 Tests
+
+`tests/Feature/Edge/SyncReconciliationTest` (Sprint 8: gedeeltelijke synchronisatie, herhaalde synchronisatie, verkeerde handtekening, dubbele transactie, ontbrekende allocatie, herstart van cloud en Local Server, financiële reconciliatie, tenantgrenzen), `tests/Feature/Payments/*` (dubbele webhook, dubbele betaalopdracht, onvoldoende saldo, mislukte opwaardering, refunds, walletblokkering, reserveringen, kaartdata, tenantgrenzen, reconciliatie) en `tests/Concurrency/ConcurrentPaymentsTest` — echte parallelle PHP-processen tegen een aparte database (`eventos_concurrency`): 8 gelijktijdige aankopen op een te klein saldo, 6× dezelfde aankoop, 6× dezelfde webhook, 6× hetzelfde betaalverzoek en gemengde aankopen + opwaardering.
