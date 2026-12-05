@@ -17,6 +17,7 @@ x-backend: &backend
     # stderr (JSON) for the log collector; "stack" with LOG_STACK=stderr,slack adds alerting.
     LOG_CHANNEL: ${EVENTOS_LOG_CHANNEL:-stderr}
     LOG_STDERR_FORMATTER: Monolog\Formatter\JsonFormatter
+    REDIS_QUEUE_RETRY_AFTER: "360"
   read_only: true
   tmpfs:
     - /tmp
@@ -49,7 +50,8 @@ services:
 
   worker:
     <<: *backend
-    command: ["php", "artisan", "queue:work", "--queue=default", "--tries=3", "--max-time=3600", "--sleep=1"]
+    # --timeout above the longest job (push: 300 s); REDIS_QUEUE_RETRY_AFTER (360) above --timeout.
+    command: ["php", "artisan", "queue:work", "--queue=default", "--tries=3", "--timeout=330", "--max-time=3600", "--sleep=1"]
     deploy: { replicas: "${EVENTOS_WORKERS:-2}" }
     stop_grace_period: 60s
 

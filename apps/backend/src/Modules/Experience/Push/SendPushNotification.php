@@ -17,6 +17,12 @@ final class SendPushNotification implements ShouldQueue
 
     public int $tries = 3;
 
+    /** A large audience is sent in batches; the worker's --timeout and the queue's retry_after must be larger (docs/OPERATIONS.md §2). */
+    public int $timeout = 300;
+
+    /** @var list<int> seconds between attempts */
+    public array $backoff = [30, 120];
+
     public function __construct(public readonly int $notificationId)
     {
         $this->afterCommit();

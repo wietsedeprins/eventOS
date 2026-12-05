@@ -8,6 +8,8 @@ use Database\Seeders\DemoSeeder;
 use EventOS\Modules\Edge\Actions\ManageEnrollment;
 use EventOS\Modules\Edge\Models\OfflinePolicy;
 use EventOS\Modules\Events\Models\Event;
+use EventOS\Modules\Identity\Authorization\SystemRoles;
+use EventOS\Modules\Identity\Models\Role;
 use EventOS\Modules\Identity\Models\User;
 use EventOS\Modules\Identity\Models\Visitor;
 use EventOS\Modules\Ledger\Enums\AccountCode;
@@ -15,6 +17,8 @@ use EventOS\Modules\Ledger\JournalEntryDraft;
 use EventOS\Modules\Ledger\LedgerService;
 use EventOS\Modules\Pos\Models\PointOfSale;
 use EventOS\Modules\Pos\Models\Terminal;
+use EventOS\Modules\Tenancy\Enums\MembershipStatus;
+use EventOS\Modules\Tenancy\Models\Membership;
 use EventOS\Modules\Tenancy\Models\Organization;
 use EventOS\Modules\Wallet\Actions\ManageQrCode;
 use EventOS\Modules\Wallet\Actions\SelectEventWallet;
@@ -29,7 +33,7 @@ use Illuminate\Support\Str;
  */
 final class EdgeSimulationSetupCommand extends Command
 {
-    protected $signature = 'eventos:edge:simulation-setup {--credits=20000,20000,20000 : Credit per wallet in cents (one wallet per value)} {--devices=3} {--policy= : JSON with offline policy overrides}';
+    protected $signature = 'eventos:edge:simulation-setup {--credits=20000,20000,20000 : Credit per wallet in cents (one wallet per value)} {--devices=3} {--cashiers=0 : Extra organization admins with an API token each (load tests)} {--policy= : JSON with offline policy overrides}';
 
     protected $description = 'Prepare data for the Local Server simulations and print it as JSON (not in production)';
 
@@ -81,7 +85,24 @@ final class EdgeSimulationSetupCommand extends Command
             return ['server_code' => $server['code'], 'server' => $server['server']->uuid, 'devices' => $devices];
         });
 
+        // Load tests (infra/load): one principal per simulated cashier, as at a real festival,
+        // so the per-user rate limit applies per cashier and not to the whole test.
+        $cashiers = [];
+        $bar = $tenant->runAs($org, fn () => PointOfSale::query()->where('event_id', $event->id)->where('name', 'Hoofdbar')->sole());
+        for ($i = 0; $i < (int) $this->option('cashiers'); $i++) {
+            $user = User::query()->forceCreate(['uuid' => (string) Str::uuid7(), 'name' => 'Loadtest kassier '.($i + 1), 'email' => 'load-'.Str::lower(Str::random(10)).'@sim.test', 'password' => Str::random(32)]);
+            $tenant->runAs($org, fn () => Membership::query()->create([
+                'user_id' => $user->id, 'role_id' => Role::findByKey(SystemRoles::ORGANIZATION_ADMIN)->id, 'status' => MembershipStatus::Active, 'joined_at' => now(),
+            ]));
+            $cashiers[] = $user->createToken('load-test')->plainTextToken;
+        }
+        $products = $tenant->runAs($org, fn () => $bar->products()->get(['products.uuid', 'products.name'])->map(fn ($p) => ['id' => $p->uuid, 'name' => $p->name])->values()->all());
+        $terminals = $tenant->runAs($org, fn () => Terminal::query()->where('point_of_sale_id', $bar->id)->orderBy('id')->pluck('uuid')->all());
+
         $this->line(json_encode([
+            'cashiers' => $cashiers,
+            'terminals' => $terminals,
+            'products' => $products,
             'organization' => $org->uuid,
             'event' => $event->uuid,
             'organizer_token' => $admin->createToken('edge-simulation')->plainTextToken,
