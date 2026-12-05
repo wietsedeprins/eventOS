@@ -53,8 +53,8 @@ Future<void> main(List<String> argv) async {
   final visitors = [for (final w in setup['wallets'] as List) Visitor(w as Map<String, dynamic>)];
   final cloudPort = await freePort();
   final cloud = Cloud(cloudPort, setup);
-  cloud.process = await Process.start(php, ['artisan', 'serve', '--host=127.0.0.1', '--port=$cloudPort', '--no-reload'],
-      workingDirectory: backendDir, environment: env);
+  cloud.process =
+      await Process.start(php, ['artisan', 'serve', '--host=127.0.0.1', '--port=$cloudPort', '--no-reload'], workingDirectory: backendDir, environment: env);
   await waitForBackend(cloud);
   final internet = Link('internet', cloudPort);
   await internet.start();
@@ -69,7 +69,17 @@ Future<void> main(List<String> argv) async {
       '$perDevice betalingen per toestel per fase.\n\n| Fase | Betalingen | Goedgekeurd | Doorvoer | p50 | p95 | max |\n|---|---|---|---|---|---|---|\n');
 
   try {
-    await run(exe, ['--data', ls.dataDir, 'enroll', '--cloud', 'http://127.0.0.1:${internet.port}/api/v1/', '--code', setup['server_code'] as String, '--hostname', '127.0.0.1']);
+    await run(exe, [
+      '--data',
+      ls.dataDir,
+      'enroll',
+      '--cloud',
+      'http://127.0.0.1:${internet.port}/api/v1/',
+      '--code',
+      setup['server_code'] as String,
+      '--hostname',
+      '127.0.0.1'
+    ]);
     await ls.start();
     final devices = (setup['devices'] as List).cast<Map<String, dynamic>>();
     final staff = setup['staff'] as Map<String, dynamic>;
@@ -84,7 +94,13 @@ Future<void> main(List<String> argv) async {
     await waitFor('allocations', () => ls.activeAllocations >= walletCount, timeout: const Duration(seconds: 60));
     final item = ((await pos[0].catalog())['products'] as List).cast<Map<String, dynamic>>().firstWhere((p) => p['name'] == 'Pils 25cl');
     final beer = [
-      PaymentLine(product: item['product'] as String, price: item['price'] as String, qty: 1, unit: item['unit'] as int, vat: item['vat'] as String, deposit: item['deposit'] as int)
+      PaymentLine(
+          product: item['product'] as String,
+          price: item['price'] as String,
+          qty: 1,
+          unit: item['unit'] as int,
+          vat: item['vat'] as String,
+          deposit: item['deposit'] as int)
     ];
 
     var cursor = 0;
@@ -108,7 +124,8 @@ Future<void> main(List<String> argv) async {
       latencies.sort();
       int pct(double q) => latencies[((latencies.length - 1) * q).round()];
       final total = latencies.length;
-      stdout.writeln('  $name: $approved/$total approved, ${(total / seconds).toStringAsFixed(1)}/s, p50 ${pct(.5)} ms, p95 ${pct(.95)} ms, max ${latencies.last} ms');
+      stdout.writeln(
+          '  $name: $approved/$total approved, ${(total / seconds).toStringAsFixed(1)}/s, p50 ${pct(.5)} ms, p95 ${pct(.95)} ms, max ${latencies.last} ms');
       report.writeln('| $name | $total | $approved | ${(total / seconds).toStringAsFixed(1)}/s | ${pct(.5)} ms | ${pct(.95)} ms | ${latencies.last} ms |');
       return (approved, pct(.95));
     }
@@ -134,13 +151,15 @@ Future<void> main(List<String> argv) async {
     final syncSeconds = syncWatch.elapsedMilliseconds / 1000;
     final rate = offline / syncSeconds;
     stdout.writeln('  backlog of $offline synced in ${syncSeconds.toStringAsFixed(1)} s (${rate.toStringAsFixed(1)}/s)');
-    report.writeln('\n**Inhaalsynchronisatie:** $offline offline betalingen in ${syncSeconds.toStringAsFixed(1)} s (${rate.toStringAsFixed(1)} per seconde).\n');
+    report
+        .writeln('\n**Inhaalsynchronisatie:** $offline offline betalingen in ${syncSeconds.toStringAsFixed(1)} s (${rate.toStringAsFixed(1)} per seconde).\n');
 
     final accepted = await cloud.offlineTransactions('accepted');
     check(accepted == online + offline, 'cloud booked exactly one transaction per approved payment ($accepted)');
     final status = await cloud.reconcile();
     check(status == 'balanced', 'reconciliation: $status');
-    report.writeln('**Controles:** ${failures.isEmpty ? 'alle geslaagd' : 'MISLUKT: ${failures.join('; ')}'} · cloud-transacties: $accepted · reconciliatie: $status.');
+    report.writeln(
+        '**Controles:** ${failures.isEmpty ? 'alle geslaagd' : 'MISLUKT: ${failures.join('; ')}'} · cloud-transacties: $accepted · reconciliatie: $status.');
   } catch (e, st) {
     failures.add('$e');
     stderr.writeln('ERROR: $e\n$st\n--- Local Server log ---\n${ls.log}');
