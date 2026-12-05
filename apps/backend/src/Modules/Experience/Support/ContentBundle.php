@@ -83,7 +83,12 @@ final class ContentBundle
                 return $row;
             })->values(),
             'performances' => $performances->filter(fn (Performance $p) => isset($stageUuids[$p->stage_id]))
-                ->map(fn (Performance $p) => Presenter::performance($p, $artistUuids[$p->artist_id], $stageUuids[$p->stage_id]) + ['day' => self::day($p->starts_at, $event->timezone)])->values(),
+                ->map(fn (Performance $p) => Presenter::performance($p, $artistUuids[$p->artist_id], $stageUuids[$p->stage_id]) + [
+                    'day' => self::day($p->starts_at, $event->timezone),
+                    // Wall-clock times in the event's time zone: the app shows these as-is.
+                    'starts_local' => $p->starts_at->copy()->setTimezone($event->timezone)->format('Y-m-d\\TH:i'),
+                    'ends_local' => $p->ends_at->copy()->setTimezone($event->timezone)->format('Y-m-d\\TH:i'),
+                ])->values(),
             'faq' => $scope(FaqItem::class)->where('published', true)->orderBy('sort_order')->orderBy('id')->get()
                 ->map(function (FaqItem $f) {
                     $row = Presenter::faq($f);

@@ -25,8 +25,9 @@ class _EventDetailPageState extends ConsumerState<EventDetailPage> {
 
   Future<void> _select(EventInfo event) async {
     if (ref.read(authControllerProvider).value == null) {
-      showMessage(context, 'Meld je aan om dit evenement te kiezen.');
-      context.push('/login');
+      // Without an account: follow the event for program, news and info (no wallet).
+      await ref.read(selectedEventProvider.notifier).select(event);
+      if (mounted) context.go('/program');
       return;
     }
     setState(() => _busy = true);
@@ -51,6 +52,7 @@ class _EventDetailPageState extends ConsumerState<EventDetailPage> {
   Widget build(BuildContext context) {
     final detail = ref.watch(eventDetailProvider(widget.eventId));
     final selectedId = ref.watch(selectedEventProvider).value?.id;
+    final signedIn = ref.watch(authControllerProvider).value != null;
 
     return detail.when(
       loading: () => Scaffold(appBar: AppBar(), body: const LoadingView()),
@@ -140,9 +142,18 @@ class _EventDetailPageState extends ConsumerState<EventDetailPage> {
                     width: double.infinity,
                     child: selectedId == event.id
                         ? OutlinedButton.icon(
-                            onPressed: () => context.go('/'),
-                            icon: const Icon(Icons.account_balance_wallet),
-                            label: const Text('Naar mijn wallet'),
+                            onPressed: () =>
+                                context.go(signedIn ? '/' : '/program'),
+                            icon: Icon(
+                              signedIn
+                                  ? Icons.account_balance_wallet
+                                  : Icons.calendar_month,
+                            ),
+                            label: Text(
+                              signedIn
+                                  ? 'Naar mijn wallet'
+                                  : 'Naar het programma',
+                            ),
                           )
                         : FilledButton.icon(
                             key: const Key('select-event'),

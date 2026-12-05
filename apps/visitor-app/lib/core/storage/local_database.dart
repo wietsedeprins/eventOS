@@ -1,7 +1,8 @@
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
-/// Local SQLite database: offline copies of public event information, the last
+/// Local SQLite database: offline copies of public event information and the
+/// event content (program, FAQ, info, news, favorites), the last
 /// verified wallet snapshots and transaction history. No secrets are stored here.
 ///
 /// Wallet snapshots are stored exactly as signed by the server and verified again
@@ -9,7 +10,7 @@ import 'package:sqflite/sqflite.dart';
 class LocalDatabase {
   LocalDatabase._(this.db);
 
-  static const int schemaVersion = 1;
+  static const int schemaVersion = 2;
 
   final Database db;
 
@@ -64,6 +65,50 @@ class LocalDatabase {
           key TEXT PRIMARY KEY,
           value TEXT NOT NULL
         )''');
+    }
+    if (from < 2) {
+      // Event experience: the content bundle per event (program, FAQ, info, news),
+      // favorites, and settings/sync flags that are not personal data (kept on logout).
+      await db.execute('''
+        CREATE TABLE event_content (
+          event_id TEXT PRIMARY KEY,
+          etag TEXT NOT NULL,
+          json TEXT NOT NULL,
+          synced_at TEXT NOT NULL
+        )''');
+      await db.execute('''
+        CREATE TABLE favorites (
+          event_id TEXT NOT NULL,
+          performance_id TEXT NOT NULL,
+          created_at TEXT NOT NULL,
+          PRIMARY KEY (event_id, performance_id)
+        )''');
+      await db.execute('''
+        CREATE TABLE experience_state (
+          key TEXT PRIMARY KEY,
+          value TEXT NOT NULL
+        )''');
+    }
+  }
+
+  Future<String?> getState(String key) async {
+    final rows = await db.query(
+      'experience_state',
+      where: 'key = ?',
+      whereArgs: [key],
+      limit: 1,
+    );
+    return rows.isEmpty ? null : rows.first['value'] as String;
+  }
+
+  Future<void> setState(String key, String? value) async {
+    if (value == null) {
+      await db.delete('experience_state', where: 'key = ?', whereArgs: [key]);
+    } else {
+      await db.insert('experience_state', {
+        'key': key,
+        'value': value,
+      }, conflictAlgorithm: ConflictAlgorithm.replace);
     }
   }
 

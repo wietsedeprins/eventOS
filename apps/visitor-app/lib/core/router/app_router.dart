@@ -9,22 +9,35 @@ import '../../features/auth/presentation/profile_page.dart';
 import '../../features/auth/presentation/register_page.dart';
 import '../../features/events/presentation/event_detail_page.dart';
 import '../../features/events/presentation/events_page.dart';
+import '../../features/experience/presentation/artist_page.dart';
+import '../../features/experience/presentation/info_page.dart';
+import '../../features/experience/presentation/news_page.dart';
+import '../../features/experience/presentation/program_page.dart';
+import '../../l10n/generated/app_localizations.dart';
 import '../../features/qr/presentation/qr_page.dart';
 import '../../features/wallet/presentation/topup_page.dart';
 import '../../features/wallet/presentation/transactions_page.dart';
 import '../../features/wallet/presentation/wallet_page.dart';
 
-/// Routes that work without an account (the event catalogue is public).
+/// Routes that work without an account: the event catalogue and the event
+/// experience (program, news, info) are public.
 const publicRoutes = {
   '/login',
   '/register',
   '/forgot-password',
   '/reset-password',
   '/events',
+  '/program',
+  '/news',
+  '/info',
 };
 
 bool isPublicLocation(String path) =>
-    publicRoutes.contains(path) || path.startsWith('/events/');
+    publicRoutes.contains(path) ||
+    ['/events/', '/artists/', '/news/', '/info/'].any(path.startsWith);
+
+/// Shell tabs; the wallet (index 2) and profile (index 4) need an account.
+const shellTabs = ['/program', '/news', '/', '/info', '/profile'];
 
 /// Redirect logic, separate for testing.
 String? authRedirect({
@@ -33,6 +46,8 @@ String? authRedirect({
   required String path,
 }) {
   if (loading) return path == '/splash' ? null : '/splash';
+  // Signed out at start-up: open on the (public) program, not on the login.
+  if (!signedIn && path == '/splash') return '/program';
   if (!signedIn) return isPublicLocation(path) ? null : '/login';
   if (path == '/splash' || path == '/login' || path == '/register') return '/';
   return null;
@@ -79,21 +94,21 @@ final routerProvider = Provider<GoRouter>((ref) {
         builder: (context, state, shell) => _HomeShell(shell: shell),
         branches: [
           StatefulShellBranch(
+            routes: [
+              GoRoute(path: '/program', builder: (_, _) => const ProgramPage()),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(path: '/news', builder: (_, _) => const NewsPage()),
+            ],
+          ),
+          StatefulShellBranch(
             routes: [GoRoute(path: '/', builder: (_, _) => const WalletPage())],
           ),
           StatefulShellBranch(
             routes: [
-              GoRoute(
-                path: '/events',
-                builder: (_, _) => const EventsPage(),
-                routes: [
-                  GoRoute(
-                    path: ':id',
-                    builder: (_, state) =>
-                        EventDetailPage(eventId: state.pathParameters['id']!),
-                  ),
-                ],
-              ),
+              GoRoute(path: '/info', builder: (_, _) => const InfoHubPage()),
             ],
           ),
           StatefulShellBranch(
@@ -102,6 +117,32 @@ final routerProvider = Provider<GoRouter>((ref) {
             ],
           ),
         ],
+      ),
+      GoRoute(
+        path: '/events',
+        builder: (_, _) => const EventsPage(),
+        routes: [
+          GoRoute(
+            path: ':id',
+            builder: (_, state) =>
+                EventDetailPage(eventId: state.pathParameters['id']!),
+          ),
+        ],
+      ),
+      GoRoute(
+        path: '/artists/:id',
+        builder: (_, state) =>
+            ArtistPage(artistId: state.pathParameters['id']!),
+      ),
+      GoRoute(
+        path: '/news/:id',
+        builder: (_, state) =>
+            NewsDetailPage(newsId: state.pathParameters['id']!),
+      ),
+      GoRoute(
+        path: '/info/:id',
+        builder: (_, state) =>
+            InfoDetailPage(pageId: state.pathParameters['id']!),
       ),
       GoRoute(
         path: '/wallet/:id/qr',
@@ -127,33 +168,44 @@ class _HomeShell extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context);
     final signedIn = ref.watch(authControllerProvider).value != null;
     return Scaffold(
       body: shell,
       bottomNavigationBar: NavigationBar(
         selectedIndex: shell.currentIndex,
         onDestinationSelected: (i) {
-          if (!signedIn && i != 1) {
-            context.go('/login');
+          if (!signedIn && !isPublicLocation(shellTabs[i])) {
+            context.push('/login');
             return;
           }
           shell.goBranch(i, initialLocation: i == shell.currentIndex);
         },
-        destinations: const [
+        destinations: [
           NavigationDestination(
-            icon: Icon(Icons.account_balance_wallet_outlined),
-            selectedIcon: Icon(Icons.account_balance_wallet),
-            label: 'Wallet',
+            icon: const Icon(Icons.calendar_month_outlined),
+            selectedIcon: const Icon(Icons.calendar_month),
+            label: l10n.tabProgram,
           ),
           NavigationDestination(
-            icon: Icon(Icons.event_outlined),
-            selectedIcon: Icon(Icons.event),
-            label: 'Evenementen',
+            icon: const Icon(Icons.campaign_outlined),
+            selectedIcon: const Icon(Icons.campaign),
+            label: l10n.tabNews,
           ),
           NavigationDestination(
-            icon: Icon(Icons.person_outline),
-            selectedIcon: Icon(Icons.person),
-            label: 'Profiel',
+            icon: const Icon(Icons.account_balance_wallet_outlined),
+            selectedIcon: const Icon(Icons.account_balance_wallet),
+            label: l10n.tabWallet,
+          ),
+          NavigationDestination(
+            icon: const Icon(Icons.info_outline),
+            selectedIcon: const Icon(Icons.info),
+            label: l10n.tabInfo,
+          ),
+          NavigationDestination(
+            icon: const Icon(Icons.person_outline),
+            selectedIcon: const Icon(Icons.person),
+            label: l10n.tabProfile,
           ),
         ],
       ),

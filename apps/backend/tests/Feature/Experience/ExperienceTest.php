@@ -217,6 +217,8 @@ class ExperienceTest extends TestCase
         // Day schedule: festival day of the performance (local date, 06:00 cutoff).
         $this->assertSame($this->event->starts_at->copy()->setTimezone('Europe/Brussels')->addHours(8)->subHours(6)->toDateString(), $response->json('data.performances.0.day'));
 
+        $this->assertSame($this->event->starts_at->copy()->setTimezone('Europe/Brussels')->addHours(8)->format('Y-m-d\\TH:i'), $response->json('data.performances.0.starts_local'));
+
         $this->content(['If-None-Match' => $etag])->assertStatus(304);
 
         // Any change: a new etag. A scheduled news post that comes due: a new etag too.
