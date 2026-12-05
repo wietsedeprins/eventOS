@@ -134,7 +134,7 @@ export interface EventSummary {
   status_changed_at: string | null
   organization?: { id: string; name: string }
   /** Only on single-event responses. */
-  abilities?: { update: boolean; change_status: boolean; delete: boolean; view_members: boolean; manage_members: boolean }
+  abilities?: { update: boolean; change_status: boolean; delete: boolean; view_members: boolean; manage_members: boolean; manage_content?: boolean }
   created_at: string
 }
 

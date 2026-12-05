@@ -8,6 +8,7 @@ Playwright-tests die het Organizer Portal en de Platform Admin in een echte brow
 | `portal.isolation.spec.ts` | **Tenantgrenzen**: Stadsfeesten Noord ziet Zomerklanken niet, krijgt "niet gevonden" op elke pagina en 404 van de API bij lezen en schrijven; een medewerker ziet geen beheerpagina's |
 | `portal.events.spec.ts` | Evenement aanmaken, locatie wijzigen, publiceren, annuleren, archiveren; concept verwijderen; validatie |
 | `portal.branding.spec.ts` | Kleuren wijzigen en terugzetten, ongeldige kleur, medewerker kan niet wijzigen |
+| `portal.experience.spec.ts` | Bezoekersapp-inhoud: dagindeling per festivaldag, FAQ in twee talen toevoegen en verwijderen, standaardtaal verplicht, medewerker kan enkel lezen |
 | `admin.console.spec.ts` | Organisator geweigerd (UI en API 404), statistieken, organisatie aanmaken, activeren en opschorten met reden, eigen account niet deactiveerbaar, instellingen |
 
 De tests ruimen hun wijzigingen op of gebruiken unieke namen, zodat ze herhaald kunnen worden op dezelfde demo-database.
