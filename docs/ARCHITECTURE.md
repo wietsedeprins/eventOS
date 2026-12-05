@@ -86,7 +86,7 @@ Offline-first kassa: productgrid, NFC-polsband lezen, QR scannen, opwaarderen (c
 Edge-server op de eventlocatie. Doel: het event blijft volledig functioneren (incl. saldocontrole over toestellen heen) als de internetverbinding wegvalt.
 
 - Ontvangt en bevestigt transacties van POS-toestellen in het LAN.
-- Houdt een **schaduwsaldo** per wallet bij en een gedeelde blocklist.
+- Autoriseert walletbetalingen **alleen** tegen vooraf door de cloud gereserveerde en ondertekende allocaties (geen schaduwsaldo, geen fallback) → [ADR-0007](adr/0007-offline-payments-only-against-reserved-allocations.md).
 - Forward (store-and-forward) naar de cloud zodra verbinding er is.
 - Distribueert configuratie (catalogus, prijzen, operators) naar toestellen.
 - Uitsluitend **uitgaande** verbinding naar de cloud (mTLS); geen inkomende poorten vanaf internet.
@@ -275,7 +275,7 @@ Details: [INTEGRATIONS.md](INTEGRATIONS.md).
 | # | Risico | Impact | Kernmaatregel |
 |---|---|---|---|
 | R1 | Tenant-datalek (IDOR, ontbrekende scope) | Kritiek | Verplichte `TenantContext`, global scopes, samengestelde FK's met `tenant_id`, isolatietests in CI |
-| R2 | Dubbele besteding offline | Hoog | Offline-limieten, vouchers, schaduwsaldo op Local Server, blocklist, schuldregistratie |
+| R2 | Dubbele besteding offline | Hoog | Vooraf gereserveerde allocaties per Local Server, geserialiseerde autorisatie, limieten per wallet/terminal/tijd, idempotentie op `tx` (ADR-0007) |
 | R3 | Manipulatie van het ledger | Kritiek | Append-only, DB-rechten zonder UPDATE/DELETE, hash-chain, dagelijkse ankers extern |
 | R4 | Gestolen/vervalst POS-toestel | Hoog | Hardware-sleutels, enrollment, revocatie, per-transactie handtekening, MDM |
 | R5 | Klonen van polsbanden (NFC UID) | Hoog | DESFire EV3 met AES-authenticatie (fase 2), limieten op UID-only media |

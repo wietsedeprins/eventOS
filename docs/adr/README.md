@@ -10,3 +10,4 @@ Formaat: context → beslissing → gevolgen. Status: *Voorgesteld*, *Aanvaard*,
 | [0004](0004-double-entry-immutable-ledger.md) | Dubbel boekhouden, immutable ledger | Voorgesteld |
 | [0005](0005-funds-via-psp-platform-model.md) | Gelden via PSP-platformmodel | Voorgesteld |
 | [0006](0006-monorepo.md) | Monorepo | Voorgesteld |
+| [0007](0007-offline-payments-only-against-reserved-allocations.md) | Offline betalingen alleen tegen vooraf gereserveerde allocaties | Aanvaard |

@@ -2,7 +2,7 @@
 
 Multi-tenant SaaS-platform voor festivals, sportclubs, verenigingen en evenementen: cashless wallets, POS, native apps en offline betalingen.
 
-> **Status: Sprint 5 – productcatalogus en POS-backend.** Backend (Laravel 13, multi-tenant) met dubbel boekhouden, wallets, productcatalogus met prijshistoriek, verkooppunten met terminals en kassatoewijzingen, verkoop met walletbetaling, refunds, walletblokkering, offline budgetten, financiële rapporten en reconciliatie, en een verwisselbare betaalprovider (sandbox met ondertekende webhooks). Organizer Portal en Platform Admin (Vue 3, TypeScript, Tailwind CSS) en de native bezoekersapp voor iOS en Android (Flutter), met een werkende demo-organisatie en demobezoeker.
+> **Status: Sprint 6 – EventOS Local Server en offline betalingen.** Een Local Server (Dart, SQLite, HTTPS met mTLS) autoriseert walletbetalingen in het LAN, ook zonder internet, uitsluitend tegen vooraf door de cloud gereserveerde en ondertekende offline budgetten; met synchronisatie, conflictafhandeling, afrekening en geautomatiseerde storingssimulaties. Daarnaast: backend (Laravel 13, multi-tenant) met dubbel boekhouden, wallets, productcatalogus met prijshistoriek, verkooppunten met terminals en kassatoewijzingen, verkoop met walletbetaling, refunds, walletblokkering, offline budgetten, financiële rapporten en reconciliatie, en een verwisselbare betaalprovider (sandbox met ondertekende webhooks). Organizer Portal en Platform Admin (Vue 3, TypeScript, Tailwind CSS) en de native bezoekersapp voor iOS en Android (Flutter), met een werkende demo-organisatie en demobezoeker.
 
 ## Snel starten
 
@@ -43,6 +43,8 @@ pnpm dev:admin
 | Typecheck | `pnpm typecheck` |
 | End-to-end (Playwright, tegen backend met demo-data) | `pnpm e2e` |
 | Visitor App (Flutter) | `cd apps/visitor-app && flutter analyze && flutter test` |
+| Offline protocol (Dart) | `cd packages/dart-offline && dart test` · `cd apps/local-server && dart test` |
+| Offline storingssimulaties (echte stack) | `cd apps/local-server && dart run tool/simulate.dart --backend ../backend --database eventos_sim` |
 
 Zie [e2e/README.md](e2e/README.md) voor de end-to-end tests.
 
@@ -54,7 +56,7 @@ Zie [e2e/README.md](e2e/README.md) voor de end-to-end tests.
 | [DATABASE.md](docs/DATABASE.md) | Datamodel en conventies |
 | [API.md](docs/API.md) | API-grenzen, versiebeheer, idempotency |
 | [SECURITY.md](docs/SECURITY.md) | Dreigingsmodel en kritieke risico's |
-| [OFFLINE-PROTOCOL.md](docs/OFFLINE-PROTOCOL.md) | Offline-first POS en synchronisatie |
+| [OFFLINE-PROTOCOL.md](docs/OFFLINE-PROTOCOL.md) · [simulatierapport](docs/simulations/offline-simulation-report.md) | Offline betalingsprotocol v2: Local Server, allocaties, synchronisatie, reconciliatie (Sprint 6) |
 | [FINANCIAL-ARCHITECTURE.md](docs/FINANCIAL-ARCHITECTURE.md) | Immutable ledger en geldstromen |
 | [POS.md](docs/POS.md) · [openapi/eventos-pos.yaml](docs/openapi/eventos-pos.yaml) | Productcatalogus, verkooppunten, terminals en verkoop (Sprint 5), OpenAPI 3.1 |
 | [MULTI-TENANCY.md](docs/MULTI-TENANCY.md) | Tenant-isolatie en white-label |

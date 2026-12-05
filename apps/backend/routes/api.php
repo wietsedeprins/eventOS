@@ -11,6 +11,8 @@
 |  - admin/*                    → Platform Admin boundary ('platform.admin' middleware)
 |  - public/*                   → public event catalogue + snapshot keys (visitor app)
 |  - webhooks/payments/{p}      → payment provider notifications (signature-verified, no token)
+|  - edge/*                     → EventOS Local Server boundary: local server token only ('edge'
+|                                 middleware); limited to the server's event (docs/OFFLINE-PROTOCOL.md)
 |  - visitor/*                  → Visitor boundary: visitor tokens only ('visitor' middleware);
 |                                 {wallet} only resolves wallets of the authenticated visitor
 */
@@ -21,6 +23,9 @@ use EventOS\Modules\Billing\Http\Controllers\Admin\AdminSubscriptionController;
 use EventOS\Modules\Billing\Http\Controllers\SubscriptionController;
 use EventOS\Modules\Catalog\Http\Controllers\ProductCategoryController;
 use EventOS\Modules\Catalog\Http\Controllers\ProductController;
+use EventOS\Modules\Edge\Http\Controllers\Edge\EdgeController;
+use EventOS\Modules\Edge\Http\Controllers\Edge\EnrollmentController;
+use EventOS\Modules\Edge\Http\Controllers\Organizer\EdgeManagementController;
 use EventOS\Modules\Events\Http\Controllers\Admin\AdminEventController;
 use EventOS\Modules\Events\Http\Controllers\EventController;
 use EventOS\Modules\Events\Http\Controllers\EventMemberController;
@@ -116,6 +121,22 @@ Route::prefix('v1')->middleware('throttle:api')->group(function (): void {
             Route::get('wallets/{wallet}/qr', [WalletQrController::class, 'show'])->name('wallets.qr.show');
             Route::post('wallets/{wallet}/qr', [WalletQrController::class, 'store'])->middleware('throttle:visitor-wallet-write')->name('wallets.qr.store');
             Route::post('wallets/{wallet}/qr/block', [WalletQrController::class, 'block'])->middleware('throttle:visitor-wallet-write')->name('wallets.qr.block');
+        });
+    });
+
+    // --- Edge boundary (EventOS Local Server) ------------------------------------
+    Route::prefix('edge')->name('edge.')->withoutMiddleware('throttle:api')->group(function (): void {
+        Route::post('enroll', EnrollmentController::class)->middleware('throttle:edge-enroll')->name('enroll');
+
+        Route::middleware(['edge', 'throttle:edge'])->group(function (): void {
+            Route::get('config', [EdgeController::class, 'config'])->name('config');
+            Route::post('devices/enroll', [EdgeController::class, 'enrollDevice'])->name('devices.enroll');
+            Route::get('allocations', [EdgeController::class, 'allocations'])->name('allocations.index');
+            Route::post('allocations', [EdgeController::class, 'allocate'])->name('allocations.store');
+            Route::post('allocations/{allocation}/release', [EdgeController::class, 'release'])->whereUuid('allocation')->name('allocations.release');
+            Route::post('sync/batches', [EdgeController::class, 'sync'])->name('sync.batches');
+            Route::post('heartbeat', [EdgeController::class, 'heartbeat'])->name('heartbeat');
+            Route::get('reconciliation', [EdgeController::class, 'reconciliation'])->name('reconciliation');
         });
     });
 
@@ -232,6 +253,20 @@ Route::prefix('v1')->middleware('throttle:api')->group(function (): void {
             Route::get('events/{event}/sales/{sale}', [SaleController::class, 'show'])->whereUuid('sale')->name('events.sales.show');
             Route::post('events/{event}/sales/{sale}/void', [SaleController::class, 'void'])->whereUuid('sale')->name('events.sales.void');
             Route::post('events/{event}/sales/{sale}/refunds', [SaleController::class, 'refund'])->whereUuid('sale')->name('events.sales.refunds.store');
+
+            // Event network: local servers, POS devices, offline policy and offline payments (event.pos.manage)
+            Route::get('events/{event}/edge/servers', [EdgeManagementController::class, 'servers'])->name('events.edge.servers.index');
+            Route::post('events/{event}/edge/servers', [EdgeManagementController::class, 'storeServer'])->name('events.edge.servers.store');
+            Route::post('events/{event}/edge/servers/{server}/revoke', [EdgeManagementController::class, 'revokeServer'])->whereUuid('server')->name('events.edge.servers.revoke');
+            Route::get('events/{event}/edge/devices', [EdgeManagementController::class, 'devices'])->name('events.edge.devices.index');
+            Route::post('events/{event}/edge/devices', [EdgeManagementController::class, 'storeDevice'])->name('events.edge.devices.store');
+            Route::post('events/{event}/edge/devices/{device}/revoke', [EdgeManagementController::class, 'revokeDevice'])->whereUuid('device')->name('events.edge.devices.revoke');
+            Route::get('events/{event}/edge/policy', [EdgeManagementController::class, 'policy'])->name('events.edge.policy.show');
+            Route::put('events/{event}/edge/policy', [EdgeManagementController::class, 'updatePolicy'])->name('events.edge.policy.update');
+            Route::get('events/{event}/edge/status', [EdgeManagementController::class, 'status'])->name('events.edge.status');
+            Route::get('events/{event}/edge/transactions', [EdgeManagementController::class, 'transactions'])->name('events.edge.transactions.index');
+            Route::post('events/{event}/edge/transactions/{transaction}/resolve', [EdgeManagementController::class, 'resolve'])->whereUuid('transaction')->name('events.edge.transactions.resolve');
+            Route::post('events/{event}/edge/allocations/{allocation}/recall', [EdgeManagementController::class, 'recall'])->whereUuid('allocation')->name('events.edge.allocations.recall');
 
             Route::get('finance/reconciliations', [FinanceController::class, 'reconciliations'])->name('finance.reconciliations.index');
             Route::post('finance/reconciliations', [FinanceController::class, 'reconcile'])->name('finance.reconciliations.store');

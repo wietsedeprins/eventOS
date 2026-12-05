@@ -1,0 +1,17 @@
+name: eventos_local_server
+description: EventOS Local Server — on-site authority for offline wallet payments (ADR-0003, ADR-0007).
+publish_to: none
+version: 0.6.0
+
+environment:
+  sdk: ^3.5.0
+
+dependencies:
+  args: ^2.5.0
+  eventos_offline:
+    path: ../../packages/dart-offline
+  sqlite3: ^2.4.0
+
+dev_dependencies:
+  lints: ^6.0.0
+  test: ^1.25.0

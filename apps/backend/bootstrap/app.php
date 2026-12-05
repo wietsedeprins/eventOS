@@ -1,5 +1,6 @@
 <?php
 
+use EventOS\Modules\Edge\Http\Middleware\AuthenticateLocalServer;
 use EventOS\Modules\Identity\Http\Middleware\EnsurePlatformAdmin;
 use EventOS\Modules\Identity\Http\Middleware\EnsureUserIsActive;
 use EventOS\Modules\Identity\Http\Middleware\EnsureVisitor;
@@ -32,6 +33,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'tenant' => ResolveOrganization::class,
             'platform.admin' => EnsurePlatformAdmin::class,
             'visitor' => EnsureVisitor::class,
+            'edge' => AuthenticateLocalServer::class,
         ]);
 
         // The tenant context MUST be bound before route model binding, so that every
@@ -40,6 +42,8 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->prependToPriorityList(SubstituteBindings::class, ResolveOrganization::class);
         // {wallet} is resolved for the authenticated visitor only.
         $middleware->prependToPriorityList(SubstituteBindings::class, EnsureVisitor::class);
+        // Edge API: the local server's tenant is bound before any model is resolved.
+        $middleware->prependToPriorityList(SubstituteBindings::class, AuthenticateLocalServer::class);
 
         // API-only: never redirect unauthenticated requests to a login page.
         $middleware->redirectGuestsTo(fn (Request $request) => null);

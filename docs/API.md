@@ -73,10 +73,21 @@ Elke grens heeft eigen **route-bestanden, middleware-stack, rate limits en OpenA
 - `POST /device/heartbeat`
 
 **Sync**
-- `POST /sync/batches` 🔁 – batch van ondertekende envelopes, zie [OFFLINE-PROTOCOL.md](OFFLINE-PROTOCOL.md)
-- `GET /sync/batches/{batch}` – resultaat per transactie
-- `GET /sync/balances?event={e}&since={cursor}` – saldo-deltas voor Local Server-schaduwsaldo
-- `GET /sync/cursor` – laatste bevestigde `device_seq`/hash per toestel
+- Vervangen door de Edge API (Sprint 6), zie hieronder en [OFFLINE-PROTOCOL.md](OFFLINE-PROTOCOL.md).
+
+**Edge (EventOS Local Server, Sprint 6)** — `Authorization: Bearer eosls_…` (behalve enroll)
+- `POST /edge/enroll` – eenmalige code + CSR → servercertificaat, site-CA, platformsleutel, token (throttled)
+- `GET /edge/config` – Ed25519-getekende configuratie (beleid, catalogus per terminal, toestellen)
+- `POST /edge/devices/enroll` – POS-registratie via de Local Server (code + CSR → clientcertificaat)
+- `POST /edge/allocations` 🔁 – offline budgetten reserveren (D 2100.W / C 2110.W), getekende toekenningen
+- `GET /edge/allocations` – status (terugroepen, gesloten) · `POST /edge/allocations/{id}/release` – afrekenen
+- `POST /edge/sync/batches` 🔁 – ondertekende autorisaties (idempotent per batch en per `tx`)
+- `POST /edge/heartbeat` · `GET /edge/reconciliation`
+
+**Organizer – offline beheer** (`/organizations/{org}/events/{event}/edge/…`, recht `managePos`)
+- `servers` (GET/POST, `/{id}/revoke`), `devices` (GET/POST, `/{id}/revoke`), `policy` (GET/PUT), `status`
+- `transactions` (GET, `?status=conflict`), `transactions/{tx}/resolve` (`accept`/`write_off` + notitie; ook `viewFinance`)
+- `allocations/{id}/recall`
 
 **Integrations**
 - `GET /integrations/events/{e}/sales` · `GET /integrations/wallets/{w}`

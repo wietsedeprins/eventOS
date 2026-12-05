@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace EventOS\Shared\Providers;
 
 use EventOS\Modules\Billing\Listeners\StartDefaultSubscription;
+use EventOS\Modules\Edge\Console\EdgeSimulationSetupCommand;
 use EventOS\Modules\Events\Models\Event;
 use EventOS\Modules\Events\Policies\EventPolicy;
 use EventOS\Modules\Identity\Console\GrantPlatformAdminCommand;
@@ -36,7 +37,7 @@ use Illuminate\Validation\Rules\Password;
 /** Wires all EventOS modules into the Laravel application. */
 final class EventOSServiceProvider extends ServiceProvider
 {
-    private const MODULES = ['Audit', 'Identity', 'Tenancy', 'Events', 'Billing', 'Platform', 'Ledger', 'Wallet', 'Payments', 'Catalog', 'Pos'];
+    private const MODULES = ['Audit', 'Identity', 'Tenancy', 'Events', 'Billing', 'Platform', 'Ledger', 'Wallet', 'Payments', 'Catalog', 'Pos', 'Edge'];
 
     private const UUID_PATTERN = '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}';
 
@@ -55,7 +56,7 @@ final class EventOSServiceProvider extends ServiceProvider
         }
 
         if ($this->app->runningInConsole()) {
-            $this->commands([SyncRolesCommand::class, GrantPlatformAdminCommand::class, DemoCommand::class, SigningKeyCommand::class, FinanceMaintenanceCommand::class]);
+            $this->commands([SyncRolesCommand::class, GrantPlatformAdminCommand::class, DemoCommand::class, SigningKeyCommand::class, FinanceMaintenanceCommand::class, EdgeSimulationSetupCommand::class]);
         }
 
         Model::shouldBeStrict(! $this->app->isProduction());
@@ -104,6 +105,8 @@ final class EventOSServiceProvider extends ServiceProvider
         RateLimiter::for('visitor-refresh', fn (Request $request) => Limit::perMinute(30)->by('visitor-refresh:'.$request->ip()));
         RateLimiter::for('visitor-wallet-write', fn (Request $request) => Limit::perMinute(20)->by('wallet-write:'.$principal($request)));
         RateLimiter::for('payment-webhooks', fn (Request $request) => Limit::perMinute(600)->by('webhooks:'.$request->ip()));
+        RateLimiter::for('edge-enroll', fn (Request $request) => Limit::perMinute(10)->by('edge-enroll:'.$request->ip()));
+        RateLimiter::for('edge', fn (Request $request) => Limit::perMinute(1200)->by('edge:'.$request->bearerToken()));
         RateLimiter::for('create-organization', fn (Request $request) => Limit::perHour(10)->by('org:'.$request->user()?->id));
     }
 }
