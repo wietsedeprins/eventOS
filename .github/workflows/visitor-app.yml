@@ -39,6 +39,12 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      # The Flutter template lets Gradle take 8 GB of heap; GitHub runners have about 7 GB,
+      # so the runner was killed ("received a shutdown signal"). User-level properties win.
+      - name: Limit Gradle memory
+        run: |
+          mkdir -p ~/.gradle
+          printf '%s\n' 'org.gradle.jvmargs=-Xmx3g -XX:MaxMetaspaceSize=1g -XX:+HeapDumpOnOutOfMemoryError' 'kotlin.daemon.jvmargs=-Xmx1g' 'org.gradle.workers.max=2' >> ~/.gradle/gradle.properties
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: ${{ env.FLUTTER_VERSION }}
