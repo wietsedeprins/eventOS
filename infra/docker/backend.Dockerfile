@@ -8,7 +8,7 @@ RUN composer install --no-dev --no-scripts --no-autoloader --prefer-dist --no-in
 COPY apps/backend/ ./
 RUN composer dump-autoload --optimize --classmap-authoritative --no-dev
 
-FROM php:8.4-fpm-alpine AS runtime
+FROM php:8.6-fpm-alpine AS runtime
 
 RUN apk add --no-cache icu-libs libzip \
  && apk add --no-cache --virtual .build-deps $PHPIZE_DEPS icu-dev libzip-dev \
