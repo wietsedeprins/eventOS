@@ -8,6 +8,7 @@ const navigation: { title?: string; items: NavItem[] }[] = [
   {
     title: 'Klanten',
     items: [
+      { label: 'Klantenoverzicht', to: { name: 'customers' }, icon: 'chart' },
       { label: 'Organisaties', to: { name: 'organizations' }, icon: 'building' },
       { label: 'Gebruikers', to: { name: 'users' }, icon: 'users' },
       { label: 'Evenementen', to: { name: 'events' }, icon: 'calendar' },
@@ -16,8 +17,17 @@ const navigation: { title?: string; items: NavItem[] }[] = [
   {
     title: 'Facturatie',
     items: [
+      { label: 'Financiën', to: { name: 'finance' }, icon: 'activity' },
+      { label: 'Facturatievoorbereiding', to: { name: 'invoices' }, icon: 'list' },
       { label: 'Abonnementen', to: { name: 'subscriptions' }, icon: 'card' },
-      { label: 'Plannen', to: { name: 'plans' }, icon: 'ticket' },
+      { label: 'Pakketten en modules', to: { name: 'plans' }, icon: 'ticket' },
+    ],
+  },
+  {
+    title: 'White-label',
+    items: [
+      { label: 'Branded apps', to: { name: 'branded-apps' }, icon: 'smartphone' },
+      { label: 'Domeinnamen', to: { name: 'domains' }, icon: 'globe' },
     ],
   },
   {
