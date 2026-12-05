@@ -110,8 +110,34 @@ Future<int> freePort() async {
   return p;
 }
 
-Map<String, String> backendEnvFor(String database) =>
-    {...Platform.environment, 'DB_DATABASE': database, 'APP_ENV': 'local', 'PHP_CLI_SERVER_WORKERS': '4', 'LOG_CHANNEL': 'stderr', 'LOG_LEVEL': 'error'};
+/// Environment for the backend under test. Cache and queue are pinned to services that need no
+/// Redis (CI copies .env.example, which points both at Redis): `database` keeps rate limits
+/// consistent across the PHP workers, `sync` runs jobs inline.
+Map<String, String> backendEnvFor(String database) => {
+      ...Platform.environment,
+      'DB_DATABASE': database,
+      'APP_ENV': 'local',
+      'PHP_CLI_SERVER_WORKERS': '4',
+      'LOG_CHANNEL': 'stderr',
+      'LOG_LEVEL': 'error',
+      'CACHE_STORE': 'database',
+      'QUEUE_CONNECTION': 'sync',
+    };
+
+/// Waits until the backend answers; on failure the backend's own output explains why.
+Future<void> waitForBackend(Cloud cloud) async {
+  final output = StringBuffer();
+  cloud.process.stdout.transform(utf8.decoder).listen(output.write);
+  cloud.process.stderr.transform(utf8.decoder).listen(output.write);
+  try {
+    await waitFor('backend', () async => (await cloud.organizer('GET', 'edge/policy')).$1 == 200);
+  } on TimeoutException {
+    final (status, body) = await cloud.organizer('GET', 'edge/policy').catchError((Object e) => (0, <String, dynamic>{'error': '$e'}));
+    stderr.writeln('backend did not become ready; last answer: $status ${jsonEncode(body)}');
+    stderr.writeln(output.toString().split('\n').reversed.take(40).toList().reversed.join('\n'));
+    rethrow;
+  }
+}
 
 // ---------------------------------------------------------------------------------------------
 class Cloud {
