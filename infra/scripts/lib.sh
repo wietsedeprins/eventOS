@@ -3,7 +3,8 @@
 #
 # By default the scripts run on the Docker host next to docker-compose.prod.yml. Override:
 #   COMPOSE   the compose command (files and env file)
-#   DB_EXEC   prefix to run MariaDB client tools; "" runs them locally (MYSQL_HOST, MYSQL_PWD, …)
+#   DB_EXEC   prefix to run MariaDB client tools; "" runs them locally against MYSQL_HOST:MYSQL_PORT
+#             as MYSQL_USER (password in MYSQL_PWD; not every client version reads MYSQL_HOST itself)
 #   APP_EXEC  prefix to run "php artisan"; e.g. "env -C apps/backend" outside Docker
 set -euo pipefail
 
@@ -21,7 +22,9 @@ die() { log "ERROR: $*"; exit 1; }
 db() {
   local tool="$1"; shift
   if [[ -z "${DB_EXEC}" ]]; then
-    "${tool}" -u"${MYSQL_USER:-root}" "$@"
+    local target=()
+    [[ -n "${MYSQL_HOST:-}" ]] && target=(-h "${MYSQL_HOST}" -P "${MYSQL_PORT:-3306}" --protocol=TCP)
+    "${tool}" "${target[@]}" -u"${MYSQL_USER:-root}" "$@"
   else
     # shellcheck disable=SC2086
     ${DB_EXEC} sh -c 'exec "$0" -uroot -p"$MARIADB_ROOT_PASSWORD" "$@"' "${tool}" "$@"

@@ -89,7 +89,7 @@ jobs:
         run: BACKUP_IDENTITY=/tmp/age.key infra/scripts/restore-test.sh
       - name: Heartbeats were recorded on the live database
         run: |
-          test "$(mariadb -N -e "SELECT COUNT(*) FROM eventos.operations_heartbeats WHERE name IN ('backup','restore_test')")" = "2"
+          test "$(mariadb -h 127.0.0.1 --protocol=TCP -uroot -N -e "SELECT COUNT(*) FROM eventos.operations_heartbeats WHERE name IN ('backup','restore_test')")" = "2"
       - name: A tampered backup is refused
         run: |
           f="$(ls /tmp/backups/eventos-db-*.age | head -n1)"
