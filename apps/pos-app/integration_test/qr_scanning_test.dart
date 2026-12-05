@@ -120,6 +120,12 @@ void main() {
       await pos.scan(tester, decoded!);
       await pumpUntil(tester, find.byKey(const Key('result-approved')));
     },
-    skip: !(Platform.isAndroid || Platform.isIOS), // needs the platform's barcode decoder
+    // Needs the platform's barcode decoder. The iOS Simulator has none for still images
+    // (mobile_scanner: "Analyzing an image from a file is not supported on the iOS Simulator");
+    // the test runs on the Android emulator and on real iPhones and iPads.
+    skip: !(Platform.isAndroid || Platform.isIOS) || _onIosSimulator,
   );
 }
+
+/// True inside the iOS Simulator, which sets SIMULATOR_UDID for the processes it runs.
+bool get _onIosSimulator => Platform.isIOS && Platform.environment.containsKey('SIMULATOR_UDID');
