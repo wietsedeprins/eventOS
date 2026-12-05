@@ -124,9 +124,12 @@ class TenantIsolationTest extends TestCase
         }
 
         // Tenant-owned route parameters may only appear below the tenant prefix. Exception: the
-        // public catalogue and event selection of the visitor app, which take the UUID as a plain
+        // public catalogue, event selection, offline content and push subscriptions of the visitor app, which take the UUID as a plain
         // string and only ever resolve published events (PublicEventController::findVisible).
-        $publicCatalogue = ['api/v1/public/events/{event}', 'api/v1/visitor/events/{event}/wallet'];
+        $publicCatalogue = [
+            'api/v1/public/events/{event}', 'api/v1/visitor/events/{event}/wallet',
+            'api/v1/public/events/{event}/content', 'api/v1/public/push-devices/{pushDevice}/subscriptions/{event}',
+        ];
         foreach (Route::getRoutes()->getRoutes() as $route) {
             if (in_array($route->uri(), $publicCatalogue, true)) {
                 continue;

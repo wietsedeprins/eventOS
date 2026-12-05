@@ -30,6 +30,12 @@ use EventOS\Modules\Events\Http\Controllers\Admin\AdminEventController;
 use EventOS\Modules\Events\Http\Controllers\EventController;
 use EventOS\Modules\Events\Http\Controllers\EventMemberController;
 use EventOS\Modules\Events\Http\Controllers\PublicEventController;
+use EventOS\Modules\Experience\Http\Controllers\InfoController;
+use EventOS\Modules\Experience\Http\Controllers\NewsController;
+use EventOS\Modules\Experience\Http\Controllers\ProgramController;
+use EventOS\Modules\Experience\Http\Controllers\PublicContentController;
+use EventOS\Modules\Experience\Http\Controllers\PushDeviceController;
+use EventOS\Modules\Experience\Http\Controllers\SettingsController;
 use EventOS\Modules\Identity\Http\Controllers\Admin\AdminUserController;
 use EventOS\Modules\Identity\Http\Controllers\Auth\AuthController;
 use EventOS\Modules\Identity\Http\Controllers\Auth\PasswordResetController;
@@ -88,6 +94,14 @@ Route::prefix('v1')->middleware('throttle:api')->group(function (): void {
         Route::get('events', [PublicEventController::class, 'index'])->name('events.index');
         Route::get('events/{event}', [PublicEventController::class, 'show'])->name('events.show');
         Route::get('keys', PublicKeyController::class)->name('keys');
+
+        // Event experience: offline content bundle (ETag) and anonymous push registration
+        Route::get('events/{event}/content', PublicContentController::class)->middleware('throttle:event-content')->name('events.content');
+        Route::post('push-devices', [PushDeviceController::class, 'store'])->middleware('throttle:push-register')->name('push-devices.store');
+        Route::patch('push-devices/{pushDevice}', [PushDeviceController::class, 'update'])->middleware('throttle:push-register')->name('push-devices.update');
+        Route::delete('push-devices/{pushDevice}', [PushDeviceController::class, 'destroy'])->name('push-devices.destroy');
+        Route::put('push-devices/{pushDevice}/subscriptions/{event}', [PushDeviceController::class, 'subscribe'])->middleware('throttle:push-register')->name('push-devices.subscriptions.update');
+        Route::delete('push-devices/{pushDevice}/subscriptions/{event}', [PushDeviceController::class, 'unsubscribe'])->name('push-devices.subscriptions.destroy');
     });
 
     // --- Visitor boundary (visitor app) ------------------------------------------
@@ -275,6 +289,38 @@ Route::prefix('v1')->middleware('throttle:api')->group(function (): void {
             Route::get('events/{event}/edge/anomalies/{anomaly}', [EdgeManagementController::class, 'anomalyDetail'])->whereUuid('anomaly')->name('events.edge.anomalies.show');
             Route::post('events/{event}/edge/anomalies/{anomaly}/resolve', [EdgeManagementController::class, 'resolveAnomaly'])->whereUuid('anomaly')->name('events.edge.anomalies.resolve');
             Route::post('events/{event}/edge/allocations/{allocation}/recall', [EdgeManagementController::class, 'recall'])->whereUuid('allocation')->name('events.edge.allocations.recall');
+
+            // Event experience: visitor app content (view: event.view, changes: event.content.manage)
+            Route::get('events/{event}/experience', [SettingsController::class, 'show'])->name('events.experience.show');
+            Route::patch('events/{event}/experience', [SettingsController::class, 'update'])->name('events.experience.update');
+            Route::post('events/{event}/experience/logo', [SettingsController::class, 'uploadLogo'])->name('events.experience.logo.store');
+            Route::delete('events/{event}/experience/logo', [SettingsController::class, 'deleteLogo'])->name('events.experience.logo.destroy');
+            Route::get('events/{event}/program', [ProgramController::class, 'index'])->name('events.program.index');
+            Route::post('events/{event}/stages', [ProgramController::class, 'storeStage'])->name('events.stages.store');
+            Route::patch('events/{event}/stages/{stage}', [ProgramController::class, 'updateStage'])->name('events.stages.update');
+            Route::delete('events/{event}/stages/{stage}', [ProgramController::class, 'destroyStage'])->name('events.stages.destroy');
+            Route::post('events/{event}/artists', [ProgramController::class, 'storeArtist'])->name('events.artists.store');
+            Route::patch('events/{event}/artists/{artist}', [ProgramController::class, 'updateArtist'])->name('events.artists.update');
+            Route::delete('events/{event}/artists/{artist}', [ProgramController::class, 'destroyArtist'])->name('events.artists.destroy');
+            Route::post('events/{event}/artists/{artist}/image', [ProgramController::class, 'uploadArtistImage'])->name('events.artists.image.store');
+            Route::delete('events/{event}/artists/{artist}/image', [ProgramController::class, 'deleteArtistImage'])->name('events.artists.image.destroy');
+            Route::post('events/{event}/performances', [ProgramController::class, 'storePerformance'])->name('events.performances.store');
+            Route::patch('events/{event}/performances/{performance}', [ProgramController::class, 'updatePerformance'])->name('events.performances.update');
+            Route::delete('events/{event}/performances/{performance}', [ProgramController::class, 'destroyPerformance'])->name('events.performances.destroy');
+            Route::get('events/{event}/info', [InfoController::class, 'index'])->name('events.info.index');
+            Route::post('events/{event}/info/reorder', [InfoController::class, 'reorder'])->name('events.info.reorder');
+            Route::post('events/{event}/info-pages', [InfoController::class, 'storeInfo'])->name('events.info-pages.store');
+            Route::patch('events/{event}/info-pages/{infoPage}', [InfoController::class, 'updateInfo'])->name('events.info-pages.update');
+            Route::delete('events/{event}/info-pages/{infoPage}', [InfoController::class, 'destroyInfo'])->name('events.info-pages.destroy');
+            Route::post('events/{event}/faq', [InfoController::class, 'storeFaq'])->name('events.faq.store');
+            Route::patch('events/{event}/faq/{faq}', [InfoController::class, 'updateFaq'])->name('events.faq.update');
+            Route::delete('events/{event}/faq/{faq}', [InfoController::class, 'destroyFaq'])->name('events.faq.destroy');
+            Route::get('events/{event}/news', [NewsController::class, 'index'])->name('events.news.index');
+            Route::post('events/{event}/news', [NewsController::class, 'store'])->name('events.news.store');
+            Route::patch('events/{event}/news/{news}', [NewsController::class, 'update'])->name('events.news.update');
+            Route::delete('events/{event}/news/{news}', [NewsController::class, 'destroy'])->name('events.news.destroy');
+            Route::get('events/{event}/push', [NewsController::class, 'pushes'])->name('events.push.index');
+            Route::post('events/{event}/push', [NewsController::class, 'sendPush'])->name('events.push.store');
 
             Route::get('finance/reconciliations', [FinanceController::class, 'reconciliations'])->name('finance.reconciliations.index');
             Route::get('finance/revenue', [FinanceController::class, 'organizationRevenue'])->name('finance.revenue');

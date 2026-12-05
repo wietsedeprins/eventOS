@@ -81,6 +81,7 @@ final class SystemRoles
                     Permissions::EVENT_POS_MANAGE,
                     Permissions::EVENT_SALES_VIEW,
                     Permissions::EVENT_SALES_VOID,
+                    Permissions::EVENT_CONTENT_MANAGE,
                 ],
             ],
             self::EVENT_STAFF => [

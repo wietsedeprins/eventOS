@@ -57,6 +57,7 @@ final class EventResource extends JsonResource
                 'delete' => Gate::allows('delete', $this->resource),
                 'view_members' => Gate::allows('viewMembers', $this->resource),
                 'manage_members' => Gate::allows('manageMembers', $this->resource),
+                'manage_content' => Gate::allows('manageContent', $this->resource),
             ]),
             'created_at' => $this->created_at->toIso8601ZuluString(),
         ];

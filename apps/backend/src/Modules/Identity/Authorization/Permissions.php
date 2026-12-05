@@ -73,6 +73,8 @@ final class Permissions
 
     public const EVENT_SALES_VOID = 'event.sales.void';
 
+    public const EVENT_CONTENT_MANAGE = 'event.content.manage';
+
     /** @return array<string, array{scope: RoleScope, description: string}> */
     public static function all(): array
     {
@@ -110,6 +112,7 @@ final class Permissions
             self::EVENT_POS_MANAGE => ['scope' => $event, 'description' => 'Verkooppunten, terminals en kassatoewijzingen beheren'],
             self::EVENT_SALES_VIEW => ['scope' => $event, 'description' => 'Alle verkopen van het evenement bekijken'],
             self::EVENT_SALES_VOID => ['scope' => $event, 'description' => 'Eigen recente verkoop annuleren'],
+            self::EVENT_CONTENT_MANAGE => ['scope' => $event, 'description' => 'Programma, info, nieuws en pushmeldingen van de bezoekersapp beheren'],
         ];
     }
 

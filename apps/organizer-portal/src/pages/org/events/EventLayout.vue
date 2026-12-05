@@ -33,6 +33,13 @@ const tabs = computed(() => {
   // Closed, cancelled and archived events can no longer be changed: no edit tab then.
   if (current.value?.abilities?.update && current.value.is_editable) list.push({ label: 'Bewerken', to: { name: 'event-edit', params: p }, exact: true })
   if (current.value?.abilities?.view_members) list.push({ label: 'Team', to: { name: 'event-team', params: p }, exact: true })
+  // Visitor app content: readable by everyone who sees the event, editable with event.content.manage.
+  list.push(
+    { label: 'Programma', to: { name: 'event-program', params: p }, exact: true },
+    { label: 'Info & FAQ', to: { name: 'event-info', params: p }, exact: true },
+    { label: 'Nieuws & push', to: { name: 'event-news', params: p }, exact: true },
+    { label: 'App', to: { name: 'event-app', params: p }, exact: true },
+  )
   return list
 })
 

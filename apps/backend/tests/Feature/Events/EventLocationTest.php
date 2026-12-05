@@ -86,7 +86,7 @@ class EventLocationTest extends TestCase
         $this->actingAsUser($manager)->getJson($this->orgUrl($org, "events/{$event->uuid}"))
             ->assertOk()
             ->assertJsonPath('data.abilities', [
-                'update' => true, 'change_status' => true, 'delete' => false, 'view_members' => true, 'manage_members' => true,
+                'update' => true, 'change_status' => true, 'delete' => false, 'view_members' => true, 'manage_members' => true, 'manage_content' => true,
             ]);
 
         $this->getJson($this->orgUrl($org, 'events'))->assertJsonMissingPath('data.0.abilities');

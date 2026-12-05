@@ -1,0 +1,112 @@
+{
+  "@@locale": "nl",
+  "tabProgram": "Programma",
+  "tabNews": "Nieuws",
+  "tabWallet": "Wallet",
+  "tabInfo": "Info",
+  "tabProfile": "Profiel",
+  "noEventTitle": "Kies een evenement",
+  "noEventBody": "Kies het evenement waar je naartoe gaat om het programma, nieuws en praktische info te zien. Alles blijft ook offline beschikbaar.",
+  "chooseEvent": "Evenement kiezen",
+  "switchEvent": "Ander evenement",
+  "followEvent": "Programma en info bekijken",
+  "allStages": "Alle podia",
+  "onlyFavorites": "Mijn favorieten",
+  "nowPlaying": "Nu bezig",
+  "cancelled": "Geannuleerd",
+  "changed": "Gewijzigd",
+  "noPerformances": "Er staan nog geen optredens op het programma.",
+  "noFavorites": "Je hebt nog geen favorieten voor deze dag. Tik op het hartje bij een optreden.",
+  "addFavorite": "{name} toevoegen aan favorieten",
+  "@addFavorite": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "removeFavorite": "{name} verwijderen uit favorieten",
+  "@removeFavorite": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "performanceSemantics": "{artist}, {stage}, van {start} tot {end}",
+  "@performanceSemantics": {
+    "placeholders": {
+      "artist": {
+        "type": "String"
+      },
+      "stage": {
+        "type": "String"
+      },
+      "start": {
+        "type": "String"
+      },
+      "end": {
+        "type": "String"
+      }
+    }
+  },
+  "artists": "Artiesten",
+  "performances": "Optredens",
+  "links": "Links",
+  "news": "Nieuws",
+  "noNews": "Nog geen nieuws. Je krijgt hier updates van de organisatie.",
+  "pinned": "Vastgepind",
+  "practicalInfo": "Praktische info",
+  "faq": "Veelgestelde vragen",
+  "contact": "Contact",
+  "emergency": "Noodnummer",
+  "call": "Bellen",
+  "email": "E-mail",
+  "website": "Website",
+  "openingHours": "Infopunt",
+  "aboutEvent": "Over het evenement",
+  "location": "Locatie",
+  "notifications": "Meldingen",
+  "notifyNews": "Nieuws en mededelingen",
+  "notifyProgram": "Wijzigingen aan mijn favorieten",
+  "notificationsUnavailable": "Pushmeldingen zijn niet beschikbaar op dit toestel.",
+  "offlineSince": "Offline: je ziet de versie van {time}.",
+  "@offlineSince": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "updatedAt": "Bijgewerkt: {time}",
+  "@updatedAt": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "retry": "Opnieuw proberen",
+  "loadError": "De inhoud kon niet geladen worden. Controleer je verbinding.",
+  "searchProgram": "Zoek artiest",
+  "dayTab": "{day}",
+  "@dayTab": {
+    "placeholders": {
+      "day": {
+        "type": "String"
+      }
+    }
+  },
+  "until": "tot {time}",
+  "@until": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "favorites": "Favorieten",
+  "close": "Sluiten",
+  "language": "Taal",
+  "readMore": "Lees meer"
+}

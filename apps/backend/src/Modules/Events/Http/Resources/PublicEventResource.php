@@ -5,7 +5,8 @@ declare(strict_types=1);
 namespace EventOS\Modules\Events\Http\Resources;
 
 use EventOS\Modules\Events\Models\Event;
-use EventOS\Modules\Tenancy\Models\Branding;
+use EventOS\Modules\Experience\Models\EventExperience;
+use EventOS\Modules\Experience\Support\Presenter;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -43,7 +44,8 @@ final class PublicEventResource extends JsonResource
                 'id' => $organization->uuid,
                 'name' => $organization->branding?->display_name ?? $organization->name,
             ],
-            'branding' => Branding::present($organization->branding),
+            // The event's own branding (visitor app settings) overrides the organization's.
+            'branding' => Presenter::branding(EventExperience::acrossTenants()->where('event_id', $this->id)->first(), $organization->branding),
         ];
     }
 }

@@ -106,4 +106,9 @@ final class EventPolicy
     {
         return $this->access->allows($user, $event, Permissions::EVENT_SALES_VOID);
     }
+
+    public function manageContent(User $user, Event $event): bool
+    {
+        return $this->access->allows($user, $event, Permissions::EVENT_CONTENT_MANAGE);
+    }
 }
