@@ -38,6 +38,10 @@ jobs:
           --health-interval=5s --health-retries=20
     env:
       DB_DATABASE: eventos
+      # .env.example points cache and queue at Redis, which this job does not run
+      # (every request failed with "Connection refused" → 500).
+      CACHE_STORE: database
+      QUEUE_CONNECTION: sync
     steps:
       - uses: actions/checkout@v4
       - uses: shivammathur/setup-php@v2
