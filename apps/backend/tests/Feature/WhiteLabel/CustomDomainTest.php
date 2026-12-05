@@ -4,7 +4,9 @@ namespace Tests\Feature\WhiteLabel;
 
 use EventOS\Modules\Audit\Models\AuditLog;
 use EventOS\Modules\Tenancy\Models\Organization;
+use EventOS\Modules\WhiteLabel\Domains\CustomDomains;
 use EventOS\Modules\WhiteLabel\Models\Domain;
+use Illuminate\Support\Facades\Cache;
 
 /** Custom domains: DNS proof, no squatting, platform hosts protected, host bound to one customer. */
 class CustomDomainTest extends WhiteLabelTestCase
@@ -127,6 +129,17 @@ class CustomDomainTest extends WhiteLabelTestCase
 
         $this->json('GET', 'https://pending.rockfest.be'.$this->orgUrl($jazz))->assertOk();
         $this->json('GET', 'https://www.rockfest.be'.$this->orgUrl($jazz))->assertOk();
+    }
+
+    public function test_ip_addresses_and_single_labels_never_reach_the_domain_cache(): void
+    {
+        // Requests on an IP or a container name (CI, health checks, a Local Server) must not
+        // depend on the cache store being reachable.
+        Cache::shouldReceive('remember')->never();
+
+        foreach (['127.0.0.1', '10.0.2.2', '::1', 'localhost', 'backend', ''] as $host) {
+            $this->assertNull(CustomDomains::find($host), $host);
+        }
     }
 
     public function test_public_app_config_by_host_shows_public_branding_only(): void

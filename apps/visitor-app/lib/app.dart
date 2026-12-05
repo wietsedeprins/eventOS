@@ -34,8 +34,7 @@ class EventOSApp extends ConsumerWidget {
               messengerKey: messengerKey,
               child: child ?? const SizedBox.shrink(),
             ),
-      onGenerateTitle: (context) =>
-          branded?.appName ?? brand.name ?? 'EventOS',
+      onGenerateTitle: (context) => branded?.appName ?? brand.name ?? 'EventOS',
       debugShowCheckedModeBanner: false,
       theme: buildTheme(brand, Brightness.light, bundledFonts: fonts),
       darkTheme: buildTheme(brand, Brightness.dark, bundledFonts: fonts),

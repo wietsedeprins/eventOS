@@ -17,7 +17,10 @@ final class CustomDomains
     public static function find(string $host): ?array
     {
         $host = Str::lower(rtrim($host, '.'));
-        if ($host === '' || strlen($host) > 253 || Hostname::isPlatformHost($host)) {
+        // A customer domain is never an IP address or a single label (localhost, a container
+        // name): those requests skip the lookup entirely, without touching the cache.
+        if ($host === '' || strlen($host) > 253 || ! str_contains($host, '.')
+            || filter_var($host, FILTER_VALIDATE_IP) !== false || Hostname::isPlatformHost($host)) {
             return null;
         }
 

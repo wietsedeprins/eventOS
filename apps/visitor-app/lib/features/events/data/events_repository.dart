@@ -20,11 +20,7 @@ class Cached<T> {
 /// Public event catalogue. Every successful fetch is stored in SQLite, so event
 /// information (times, location, visitor info, branding) stays available offline.
 class EventsRepository {
-  EventsRepository({
-    required this.dio,
-    required this.db,
-    this.organizationId,
-  });
+  EventsRepository({required this.dio, required this.db, this.organizationId});
 
   static const selectedEventKey = 'selected_event_id';
 
