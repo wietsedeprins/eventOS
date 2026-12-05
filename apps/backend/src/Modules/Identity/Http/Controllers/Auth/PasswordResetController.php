@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace EventOS\Modules\Identity\Http\Controllers\Auth;
 
 use EventOS\Modules\Audit\AuditLogger;
+use EventOS\Modules\Identity\Authorization\CredentialRevoker;
 use EventOS\Modules\Identity\Http\Requests\ForgotPasswordRequest;
 use EventOS\Modules\Identity\Http\Requests\ResetPasswordRequest;
 use EventOS\Modules\Identity\Models\User;
@@ -46,7 +47,7 @@ final class PasswordResetController
             function (User $user, string $password): void {
                 $user->forceFill(['password' => $password])->save();
                 // A reset invalidates every existing session/token.
-                $user->tokens()->delete();
+                app(CredentialRevoker::class)->revokeAll($user);
                 $this->audit->record('auth.password_reset', $user, [], false, $user);
             },
         );

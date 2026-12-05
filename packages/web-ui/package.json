@@ -1,0 +1,32 @@
+{
+  "name": "@eventos/web-ui",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "description": "Reusable Vue 3 + Tailwind components for the EventOS web apps (white-label theming via CSS variables)",
+  "exports": {
+    ".": "./src/index.ts",
+    "./theme.css": "./src/theme.css"
+  },
+  "scripts": {
+    "typecheck": "vue-tsc --noEmit -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@eventos/web-core": "workspace:*"
+  },
+  "peerDependencies": {
+    "vue": "^3.5.0",
+    "vue-router": "^4.6.0 || ^5.0.0"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-vue": "^6.1.1",
+    "@vue/test-utils": "^2.6.0",
+    "happy-dom": "^21.0.4",
+    "typescript": "~6.0.3",
+    "vitest": "^5.1.2",
+    "vue": "^3.5.47",
+    "vue-router": "^5.6.1",
+    "vue-tsc": "^3.3.14"
+  }
+}

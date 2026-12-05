@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace EventOS\Modules\Tenancy\Http\Controllers;
 
 use EventOS\Modules\Audit\AuditLogger;
-use EventOS\Modules\Identity\Authorization\TokenIssuer;
+use EventOS\Modules\Identity\Authorization\SignIn;
 use EventOS\Modules\Identity\Http\Resources\UserResource;
 use EventOS\Modules\Identity\Models\Role;
 use EventOS\Modules\Identity\Models\User;
@@ -98,7 +98,7 @@ final class InvitationController
     }
 
     /** Public: create an account from an invitation (the token proves ownership of the e-mail address). */
-    public function register(RegisterWithInvitationRequest $request, AcceptInvitation $accept, TokenIssuer $tokens, AuditLogger $audit): JsonResponse
+    public function register(RegisterWithInvitationRequest $request, AcceptInvitation $accept, SignIn $signIn, AuditLogger $audit): JsonResponse
     {
         $token = $request->string('token')->value();
 
@@ -128,7 +128,7 @@ final class InvitationController
                 'organization' => OrganizationResource::make($membership->organization)->resolve($request),
                 'membership' => MembershipResource::make($membership->load(['user', 'role']))->resolve($request),
             ],
-            'auth' => $tokens->issue($user, $request->input('device_name')),
+            'auth' => $signIn->handle($request, $user),
         ], 201);
     }
 }

@@ -20,6 +20,10 @@ final class SubscriptionResource extends JsonResource
             'trial_ends_at' => $this->trial_ends_at?->toIso8601ZuluString(),
             'started_at' => $this->started_at->toIso8601ZuluString(),
             'ended_at' => $this->ended_at?->toIso8601ZuluString(),
+            // Only eager-loaded on the Platform Admin boundary.
+            'organization' => $this->whenLoaded('organization', fn () => [
+                'id' => $this->organization->uuid, 'name' => $this->organization->name, 'status' => $this->organization->status->value,
+            ]),
         ];
     }
 }

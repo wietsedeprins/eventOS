@@ -22,7 +22,7 @@ final class OrganizationController
     public function mine(Request $request): JsonResponse
     {
         $memberships = Membership::acrossTenants()
-            ->with(['organization', 'role'])
+            ->with(['organization.branding', 'role'])
             ->where('user_id', $request->user()->id)
             ->orderBy('id')
             ->get();
@@ -52,7 +52,7 @@ final class OrganizationController
     {
         Gate::authorize('view', $organization);
 
-        return OrganizationResource::make($organization);
+        return OrganizationResource::make($organization->load('branding'));
     }
 
     public function update(UpdateOrganizationRequest $request, Organization $organization, AuditLogger $audit): OrganizationResource

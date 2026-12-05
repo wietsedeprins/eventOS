@@ -9,23 +9,41 @@
 |  - me, organizations          → authenticated user
 |  - organizations/{organization}/* → Organizer boundary, tenant-scoped ('tenant' middleware)
 |  - admin/*                    → Platform Admin boundary ('platform.admin' middleware)
+|  - public/*                   → public event catalogue + snapshot keys (visitor app)
+|  - visitor/*                  → Visitor boundary: visitor tokens only ('visitor' middleware);
+|                                 {wallet} only resolves wallets of the authenticated visitor
 */
 
 use EventOS\Modules\Audit\Http\Controllers\AuditLogController;
 use EventOS\Modules\Billing\Http\Controllers\Admin\AdminPlanController;
 use EventOS\Modules\Billing\Http\Controllers\Admin\AdminSubscriptionController;
 use EventOS\Modules\Billing\Http\Controllers\SubscriptionController;
+use EventOS\Modules\Events\Http\Controllers\Admin\AdminEventController;
 use EventOS\Modules\Events\Http\Controllers\EventController;
 use EventOS\Modules\Events\Http\Controllers\EventMemberController;
+use EventOS\Modules\Events\Http\Controllers\PublicEventController;
 use EventOS\Modules\Identity\Http\Controllers\Admin\AdminUserController;
 use EventOS\Modules\Identity\Http\Controllers\Auth\AuthController;
 use EventOS\Modules\Identity\Http\Controllers\Auth\PasswordResetController;
 use EventOS\Modules\Identity\Http\Controllers\MeController;
+use EventOS\Modules\Identity\Http\Controllers\Visitor\VisitorAuthController;
+use EventOS\Modules\Identity\Http\Controllers\Visitor\VisitorPasswordResetController;
+use EventOS\Modules\Identity\Http\Controllers\Visitor\VisitorProfileController;
+use EventOS\Modules\Platform\Http\Controllers\Admin\AdminSettingsController;
+use EventOS\Modules\Platform\Http\Controllers\Admin\AdminStatsController;
+use EventOS\Modules\Platform\Http\Controllers\PlatformInfoController;
 use EventOS\Modules\Tenancy\Http\Controllers\Admin\AdminOrganizationController;
+use EventOS\Modules\Tenancy\Http\Controllers\BrandingController;
+use EventOS\Modules\Tenancy\Http\Controllers\DashboardController;
 use EventOS\Modules\Tenancy\Http\Controllers\InvitationController;
 use EventOS\Modules\Tenancy\Http\Controllers\MemberController;
 use EventOS\Modules\Tenancy\Http\Controllers\OrganizationController;
 use EventOS\Modules\Tenancy\Http\Controllers\RoleController;
+use EventOS\Modules\Wallet\Http\Controllers\PublicKeyController;
+use EventOS\Modules\Wallet\Http\Controllers\TopupController;
+use EventOS\Modules\Wallet\Http\Controllers\WalletController;
+use EventOS\Modules\Wallet\Http\Controllers\WalletQrController;
+use EventOS\Modules\Wallet\Http\Controllers\WalletTransactionController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('v1')->middleware('throttle:api')->group(function (): void {
@@ -40,6 +58,45 @@ Route::prefix('v1')->middleware('throttle:api')->group(function (): void {
         Route::middleware(['auth:sanctum', 'active'])->group(function (): void {
             Route::post('logout', [AuthController::class, 'logout'])->name('logout');
             Route::post('logout-all', [AuthController::class, 'logoutAll'])->name('logout-all');
+        });
+    });
+
+    // --- Public platform information (name, registration enabled, announcement) ---
+    Route::get('platform', PlatformInfoController::class)->name('platform');
+
+    // --- Public catalogue for the visitor app ------------------------------------
+    Route::prefix('public')->name('public.')->group(function (): void {
+        Route::get('events', [PublicEventController::class, 'index'])->name('events.index');
+        Route::get('events/{event}', [PublicEventController::class, 'show'])->name('events.show');
+        Route::get('keys', PublicKeyController::class)->name('keys');
+    });
+
+    // --- Visitor boundary (visitor app) ------------------------------------------
+    Route::prefix('visitor')->name('visitor.')->group(function (): void {
+        Route::prefix('auth')->name('auth.')->group(function (): void {
+            Route::post('register', [VisitorAuthController::class, 'register'])->middleware('throttle:register')->name('register');
+            Route::post('login', [VisitorAuthController::class, 'login'])->middleware('throttle:login')->name('login');
+            Route::post('refresh', [VisitorAuthController::class, 'refresh'])->middleware('throttle:visitor-refresh')->name('refresh');
+            Route::post('forgot-password', [VisitorPasswordResetController::class, 'forgot'])->middleware('throttle:password-reset')->name('password.forgot');
+            Route::post('reset-password', [VisitorPasswordResetController::class, 'reset'])->middleware('throttle:password-reset')->name('password.reset');
+            Route::post('logout', [VisitorAuthController::class, 'logout'])->middleware(['auth:sanctum', 'visitor'])->name('logout');
+        });
+
+        Route::middleware(['auth:sanctum', 'visitor'])->group(function (): void {
+            Route::get('me', [VisitorProfileController::class, 'show'])->name('me.show');
+            Route::patch('me', [VisitorProfileController::class, 'update'])->name('me.update');
+            Route::put('me/password', [VisitorProfileController::class, 'changePassword'])->name('me.password');
+            Route::get('me/devices', [VisitorProfileController::class, 'devices'])->name('me.devices');
+            Route::delete('me/devices/{device}', [VisitorProfileController::class, 'revokeDevice'])->name('me.devices.revoke');
+
+            Route::post('events/{event}/wallet', [WalletController::class, 'select'])->middleware('throttle:visitor-wallet-write')->name('events.wallet');
+            Route::get('wallets', [WalletController::class, 'index'])->name('wallets.index');
+            Route::get('wallets/{wallet}', [WalletController::class, 'show'])->name('wallets.show');
+            Route::get('wallets/{wallet}/transactions', [WalletTransactionController::class, 'index'])->name('wallets.transactions');
+            Route::post('wallets/{wallet}/topups', [TopupController::class, 'store'])->middleware('throttle:visitor-wallet-write')->name('wallets.topups.store');
+            Route::get('wallets/{wallet}/qr', [WalletQrController::class, 'show'])->name('wallets.qr.show');
+            Route::post('wallets/{wallet}/qr', [WalletQrController::class, 'store'])->middleware('throttle:visitor-wallet-write')->name('wallets.qr.store');
+            Route::post('wallets/{wallet}/qr/block', [WalletQrController::class, 'block'])->middleware('throttle:visitor-wallet-write')->name('wallets.qr.block');
         });
     });
 
@@ -64,6 +121,13 @@ Route::prefix('v1')->middleware('throttle:api')->group(function (): void {
         Route::prefix('organizations/{organization}')->middleware('tenant')->name('organizations.')->group(function (): void {
             Route::get('/', [OrganizationController::class, 'show'])->name('show');
             Route::patch('/', [OrganizationController::class, 'update'])->name('update');
+
+            Route::get('dashboard', DashboardController::class)->name('dashboard');
+
+            Route::get('branding', [BrandingController::class, 'show'])->name('branding.show');
+            Route::patch('branding', [BrandingController::class, 'update'])->name('branding.update');
+            Route::post('branding/logo', [BrandingController::class, 'uploadLogo'])->name('branding.logo.store');
+            Route::delete('branding/logo', [BrandingController::class, 'deleteLogo'])->name('branding.logo.destroy');
 
             Route::get('roles', [RoleController::class, 'index'])->name('roles.index');
 
@@ -93,6 +157,13 @@ Route::prefix('v1')->middleware('throttle:api')->group(function (): void {
 
         // --- Platform Admin boundary ----------------------------------------------
         Route::prefix('admin')->middleware('platform.admin')->name('admin.')->group(function (): void {
+            Route::get('stats', AdminStatsController::class)->name('stats');
+            Route::get('settings', [AdminSettingsController::class, 'show'])->name('settings.show');
+            Route::patch('settings', [AdminSettingsController::class, 'update'])->name('settings.update');
+
+            Route::get('events', [AdminEventController::class, 'index'])->name('events.index');
+            Route::get('subscriptions', [AdminSubscriptionController::class, 'all'])->name('subscriptions.index');
+
             Route::get('organizations', [AdminOrganizationController::class, 'index'])->name('organizations.index');
             Route::post('organizations', [AdminOrganizationController::class, 'store'])->name('organizations.store');
             Route::get('organizations/{organization}', [AdminOrganizationController::class, 'show'])->name('organizations.show');

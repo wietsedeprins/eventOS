@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace EventOS\Modules\Tenancy\Http\Resources;
 
+use EventOS\Modules\Tenancy\Models\Branding;
 use EventOS\Modules\Tenancy\Models\Organization;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -26,6 +27,8 @@ final class OrganizationResource extends JsonResource
             'status' => $this->status->value,
             'status_reason' => $this->when($request->user()?->is_platform_admin, $this->status_reason),
             'status_changed_at' => $this->status_changed_at?->toIso8601ZuluString(),
+            'members_count' => $this->whenCounted('memberships'),
+            'branding' => $this->when($this->resource->relationLoaded('branding'), fn () => Branding::present($this->branding)),
             'created_at' => $this->created_at->toIso8601ZuluString(),
         ];
     }

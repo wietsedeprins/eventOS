@@ -2,7 +2,7 @@
 
 Laravel 13 · PHP 8.4 · MariaDB · Redis · Sanctum. Modulaire monolith volgens [docs/ARCHITECTURE.md](../../docs/ARCHITECTURE.md).
 
-> **Status: Sprint 1 – multi-tenant foundation.** Authenticatie, organisaties, leden, uitnodigingen, rollen en rechten, events, abonnementen, auditlog en Platform Admin.
+> **Status: Sprint 2 – platformbeheer en organizer portal.** Bovenop de multi-tenant basis van Sprint 1 (authenticatie, organisaties, leden, uitnodigingen, rollen en rechten, events, abonnementen, auditlog): SPA-sessies voor de Vue-apps, branding met logo-upload, eventlocaties, een organisatiedashboard, platformstatistieken en -instellingen, en demo-data.
 
 ## Snel starten (lokaal)
 
@@ -25,6 +25,10 @@ php artisan migrate --seed
 ```
 
 ```bash
+php artisan storage:link
+```
+
+```bash
 php artisan serve
 ```
 
@@ -39,6 +43,25 @@ docker compose -f infra/compose/docker-compose.dev.yml exec backend php artisan 
 ```
 
 De API is dan bereikbaar op `http://localhost:8080/api/v1`, Mailpit op `http://localhost:8025`.
+
+### Demo-data
+
+```bash
+php artisan eventos:demo
+```
+
+Idempotent en geweigerd in productie. Alle accounts hebben het wachtwoord `EventOS-demo-2027`:
+
+| Account | Rol |
+|---|---|
+| `admin@eventos.test` | Platform Superadmin |
+| `beheerder@zomerklanken.test` | Organisatiebeheerder van **Zomerklanken vzw** (actief, Pro-plan, eigen logo en kleuren) |
+| `eventmanager@zomerklanken.test` | Eventmanager bij Zomerklanken |
+| `medewerker@zomerklanken.test` | Medewerker bij Zomerklanken, in het team van het festival |
+| `beheerder@stadsfeesten-noord.test` | Organisatiebeheerder van **Stadsfeesten Noord** (een tweede tenant, om isolatie te tonen) |
+| `bezoeker@eventos.test` | **Bezoeker** (bezoekersapp) met een wallet op Zomerklanken Festival 2027: € 32 beschikbaar, € 10 gereserveerd voor offline betalen, vier transacties |
+
+Zomerklanken heeft *Zomerklanken Festival 2027* (gepubliceerd, Citadelpark Gent, met team), *Winterklanken 2027* (concept) en *Festival 2026* (gearchiveerd), plus een openstaande uitnodiging. *Jeugdhuis De Kelder* wacht op activatie door het platform.
 
 Een Platform Superadmin kan **alleen** via de console worden aangemaakt (nooit via de API):
 
@@ -61,6 +84,10 @@ php artisan test
 | `tests/Feature/Events` | Events, zichtbaarheid per rol, statusmachine, event-teams |
 | `tests/Feature/Admin` | Platform Admin-grens, plannen, abonnementen, gebruikers deactiveren, console-command |
 | `tests/Feature/Security` | **Tenantgrenzen**: elke tenant-route wordt automatisch aangevallen vanuit een andere organisatie; DB-constraints, append-only audit, foutformaat |
+| `tests/Feature/Auth/SpaSessionTest` | SPA-sessies: login zonder token, CSRF, sessie-intrekking, cookies van een ander origin |
+| `tests/Feature/Organizations/BrandingTest` · `DashboardTest` | Branding en logo-upload (validatie, hercodering, opslag per tenant), dashboard per rol |
+| `tests/Feature/Events/EventLocationTest` | Locatievelden, filters, archiveren, `abilities` |
+| `tests/Feature/Admin/AdminPortalTest` · `DemoDataTest` | Statistieken, instellingen (en hun effect op registratie), cross-tenant lijsten, demo-command |
 | `tests/Unit` | Statusovergangen, consistentie van rollen en rechten |
 
 ## Structuur
@@ -77,6 +104,8 @@ src/
     └── Audit/                 # audit_logs (append-only) · AuditLogger
 ```
 
+(Sprint 2 voegt de module `Platform/` toe: `platform_settings`, statistieken, `eventos:demo`.)
+
 Elke module heeft `Models`, `Http` (Controllers, Requests, Resources), `Database/Migrations` en waar nodig `Actions`, `Policies`, `Enums`.
 
 ## Tenant-isolatie (hoe het werkt)
@@ -89,6 +118,16 @@ Elke module heeft `Models`, `Http` (Controllers, Requests, Resources), `Database
 6. De context wordt na elk request gewist (veilig voor long-running workers).
 
 Status van de organisatie: `pending` en `active` volledig bruikbaar; `suspended` alleen lezen; `closed` alleen het organisatierecord zelf.
+
+## Authenticatie voor de SPA's
+
+Het Organizer Portal en de Platform Admin draaien op **hetzelfde origin** als de API (lokaal via de Vite-proxy, in productie via de reverse proxy). Daardoor werkt Sanctum in *stateful* modus:
+
+1. De SPA haalt `GET /sanctum/csrf-cookie` op en stuurt daarna bij elke schrijfactie de header `X-XSRF-TOKEN`.
+2. `POST /api/v1/auth/login` start een **sessie** (HttpOnly-cookie, database-driver) en geeft `auth.token_type = "session"` zonder token. Zonder sessie (mobiele apps, scripts) blijft het een bearer token.
+3. `POST /auth/logout` beëindigt de sessie; wachtwoordherstel, wachtwoordwijziging, deactivatie en `logout-all` trekken **alle** tokens en sessies van de gebruiker in.
+
+Toegelaten origins: `SANCTUM_STATEFUL_DOMAINS`. Er wordt nooit een token in `localStorage` bewaard.
 
 ## Rollen en rechten
 
@@ -136,7 +175,41 @@ Alle fouten zijn `application/problem+json` met een stabiele `code`. Lijsten zij
 | GET · PATCH · DELETE | `/organizations/{org}/events/{event}` | `event.view` · `event.update` · `event.delete` (enkel draft) |
 | POST | `/organizations/{org}/events/{event}/status` | `event.change_status` |
 | GET · POST · PATCH · DELETE | `/organizations/{org}/events/{event}/members[/{eventMember}]` | `event.members.*` |
-| * | `/admin/organizations[/{org}[/status\|/subscriptions]]` · `/admin/plans` · `/admin/users` · `/admin/audit-logs` | Platform Superadmin |
+| GET | `/platform` | publiek: platformnaam, registratie open?, mededeling |
+| GET | `/organizations/{org}/dashboard` | lid (inhoud volgens rechten) |
+| GET · PATCH | `/organizations/{org}/branding` | lid · `organization.update` |
+| POST · DELETE | `/organizations/{org}/branding/logo` | `organization.update` (PNG/JPEG/WebP, max. 2 MB) |
+| * | `/admin/organizations[/{org}[/status\|/subscriptions]]` · `/admin/plans` · `/admin/users[/{user}[/status]]` · `/admin/audit-logs` | Platform Superadmin |
+| GET | `/admin/stats` · `/admin/events` · `/admin/subscriptions` | Platform Superadmin (cross-tenant, alleen lezen) |
+| GET · PATCH | `/admin/settings` | Platform Superadmin |
+
+### Bezoekersapp (v1)
+
+| Methode | Pad | Wie |
+|---|---|---|
+| GET | `/public/events` (`?q=`, `per_page`) · `/public/events/{event}` | publiek: enkel gepubliceerde/live events van actieve organisaties, met branding en bezoekersinformatie |
+| GET | `/public/keys` | publiek: Ed25519-sleutel(s) om walletsnapshots te verifiëren |
+| POST | `/visitor/auth/register` · `login` · `refresh` · `forgot-password` · `reset-password` | publiek (rate-limited); `device` {name, platform, app_version} |
+| POST | `/visitor/auth/logout` | bezoeker: meldt dit toestel af |
+| GET · PATCH | `/visitor/me` · PUT `/visitor/me/password` | bezoeker (wachtwoord wijzigen meldt andere toestellen af) |
+| GET · DELETE | `/visitor/me/devices[/{device}]` | bezoeker: toestellen bekijken, verloren toestel afmelden |
+| POST | `/visitor/events/{event}/wallet` | bezoeker: evenement kiezen → wallet openen (201) of teruggeven (200) + toestemming voor die organisator |
+| GET | `/visitor/wallets[/{wallet}]` · `/visitor/wallets/{wallet}/transactions` (`?before=&limit=`) | bezoeker: eigen wallets, saldo + ondertekende snapshot, historiek uit het ledger |
+| POST | `/visitor/wallets/{wallet}/topups` | bezoeker: opwaardering voorbereiden (`amount` in cent, 500–25000, header `Idempotency-Key`) |
+| GET · POST | `/visitor/wallets/{wallet}/qr` | bezoeker: status · QR-code aanmaken/vernieuwen (geheim één keer in het antwoord) |
+| POST | `/visitor/wallets/{wallet}/qr/block` | bezoeker: QR-code blokkeren (`reason`: lost, stolen, other) |
+
+**Beveiliging.** `{wallet}` wordt alleen opgezocht onder de wallets van de aangemelde bezoeker (anders 404) en zet daarna de tenant-context op de organisatie van de wallet. Visitor-tokens worden op user-, organizer- en adminroutes geweigerd (401) en omgekeerd. Een organisator ziet alleen bezoekers die een van zijn events kozen (`visitor_tenant_consents`).
+
+**Ledger.** `LedgerService::post()` is het enige schrijfpad: dubbel boekhouden (debet = credit), idempotent op `(source_type, source_uuid)`, hash-keten per organisatie (`verifyChain()`), append-only via databasetriggers, en een walletsaldo kan nooit negatief worden. `wallet_balances` is een projectie die in dezelfde transactie wordt bijgewerkt.
+
+**QR-code (EOS1).** `EOS1:{medium}:{stap}:{mac}` met stap = unix-tijd / 30 en mac = HMAC-SHA256 (16 bytes, base64url) met het geheim van het medium. Geldig ±1 stap. Testvectoren: [`docs/test-vectors`](../../docs/test-vectors), gedeeld met de app.
+
+Eventlijsten verbergen gearchiveerde events tenzij `include_archived=1`; filters `status` en `search` (naam, locatie, stad). Een eventdetail bevat `abilities` (wat de huidige gebruiker mag), zodat de UI geen rechten hoeft na te bouwen.
+
+## Platforminstellingen
+
+Via `PATCH /admin/settings` (of de Platform Admin): `platform_name`, `support_email`, `allow_registration` (uit = alleen via uitnodiging, `POST /auth/register` geeft 403 `registration_disabled`), `allow_organization_creation` (uit = alleen platformbeheerders maken organisaties) en `announcement` (banner in het portaal). Elke wijziging wordt geaudit.
 
 ## Configuratie
 
@@ -145,4 +218,9 @@ Alle fouten zijn `application/problem+json` met een stabiele `code`. Lijsten zij
 | `EVENTOS_PORTAL_URL` | Basis-URL voor links in e-mails (uitnodiging, wachtwoordherstel) |
 | `EVENTOS_TOKEN_TTL_MINUTES` | Levensduur van API-tokens (standaard 720) |
 | `EVENTOS_ADMIN_IP_ALLOWLIST` | Komma-gescheiden IP's/CIDR's voor de admin-grens (verplicht in productie) |
+| `SANCTUM_STATEFUL_DOMAINS` | Hosts van de SPA's die een sessie krijgen (lokaal poorten 5173 en 5174) |
+| `SESSION_DRIVER` / `SESSION_LIFETIME` | `database` / 120 minuten inactiviteit |
 | `HASH_DRIVER` | `argon2id` (tests gebruiken bcrypt voor snelheid) |
+| `EVENTOS_SNAPSHOT_SIGNING_KEY` | Ed25519-seed (base64, 32 bytes) voor walletsnapshots; maak aan met `php artisan eventos:signing-key`. **Verplicht in productie**; lokaal wordt een sleutel afgeleid van `APP_KEY` |
+| `EVENTOS_VISITOR_APP_LINK` | Basis van deep links in bezoekersmails (standaard `eventos://app`) |
+| `EVENTOS_VISITOR_ACCESS_TTL_MINUTES` · `EVENTOS_VISITOR_REFRESH_TTL_DAYS` | Levensduur access token (15 min) en refresh token (60 dagen) |

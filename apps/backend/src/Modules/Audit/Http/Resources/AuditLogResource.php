@@ -16,7 +16,13 @@ final class AuditLogResource extends JsonResource
         return [
             'id' => $this->uuid,
             'action' => $this->action,
-            'actor' => ['type' => $this->actor_type, 'id' => $this->actor_uuid],
+            'actor' => [
+                'type' => $this->actor_type,
+                'id' => $this->actor_uuid,
+                'name' => $this->whenLoaded('actorUser', fn () => $this->actorUser?->name),
+            ],
+            'organization' => $this->whenLoaded('organization', fn () => $this->organization
+                ? ['id' => $this->organization->uuid, 'name' => $this->organization->name] : null),
             'subject' => $this->subject_type !== null ? ['type' => $this->subject_type, 'id' => $this->subject_uuid] : null,
             'metadata' => $this->metadata,
             'ip' => $this->ip,

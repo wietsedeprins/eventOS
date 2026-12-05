@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace EventOS\Modules\Identity\Console;
 
 use EventOS\Modules\Audit\AuditLogger;
+use EventOS\Modules\Identity\Authorization\CredentialRevoker;
 use EventOS\Modules\Identity\Models\User;
 use Illuminate\Console\Command;
 
@@ -32,7 +33,7 @@ final class GrantPlatformAdminCommand extends Command
         $user->forceFill(['is_platform_admin' => $grant])->save();
 
         if (! $grant) {
-            $user->tokens()->delete();
+            app(CredentialRevoker::class)->revokeAll($user);
         }
 
         $audit->record(

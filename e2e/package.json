@@ -1,0 +1,16 @@
+{
+  "name": "@eventos/e2e",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "description": "End-to-end tests for the Organizer Portal and Platform Admin (Playwright)",
+  "scripts": {
+    "e2e": "playwright test --trace off",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.63.0",
+    "@types/node": "^24.0.0",
+    "typescript": "~6.0.3"
+  }
+}

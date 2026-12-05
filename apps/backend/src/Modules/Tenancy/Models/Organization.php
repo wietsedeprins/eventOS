@@ -11,6 +11,7 @@ use EventOS\Shared\Tenancy\TenantScope;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Carbon;
 
 /**
@@ -61,5 +62,11 @@ class Organization extends Model
     public function memberships(): HasMany
     {
         return $this->hasMany(Membership::class)->withoutGlobalScope(TenantScope::class);
+    }
+
+    /** @return HasOne<Branding, $this> */
+    public function branding(): HasOne
+    {
+        return $this->hasOne(Branding::class)->withoutGlobalScope(TenantScope::class);
     }
 }

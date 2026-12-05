@@ -18,6 +18,25 @@ use Illuminate\Validation\Rule;
 
 final class AdminSubscriptionController
 {
+    /** Current subscriptions of all organizations. */
+    public function all(Request $request): AnonymousResourceCollection
+    {
+        $request->validate([
+            'plan' => ['sometimes', 'string', 'max:64'],
+            'status' => ['sometimes', Rule::enum(SubscriptionStatus::class)],
+        ]);
+
+        $subscriptions = Subscription::acrossTenants()
+            ->with(['plan', 'organization'])
+            ->whereNull('ended_at')
+            ->when($request->filled('plan'), fn ($q) => $q->whereIn('plan_id', Plan::query()->select('id')->where('key', $request->string('plan')->value())))
+            ->when($request->filled('status'), fn ($q) => $q->where('status', $request->string('status')->value()))
+            ->orderByDesc('id')
+            ->cursorPaginate(min((int) $request->integer('limit', 50), 200));
+
+        return SubscriptionResource::collection($subscriptions);
+    }
+
     /** Subscription history of one organization. */
     public function index(Organization $organization, TenantContext $tenant): AnonymousResourceCollection
     {

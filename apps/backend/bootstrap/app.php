@@ -2,6 +2,7 @@
 
 use EventOS\Modules\Identity\Http\Middleware\EnsurePlatformAdmin;
 use EventOS\Modules\Identity\Http\Middleware\EnsureUserIsActive;
+use EventOS\Modules\Identity\Http\Middleware\EnsureVisitor;
 use EventOS\Modules\Tenancy\Http\Middleware\ResolveOrganization;
 use EventOS\Shared\Http\Middleware\AssignRequestId;
 use EventOS\Shared\Http\Middleware\SecurityHeaders;
@@ -22,16 +23,23 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->prepend([AssignRequestId::class, SecurityHeaders::class]);
 
+        // First-party SPAs (organizer portal, platform admin) authenticate with a session
+        // cookie + CSRF token (Sanctum stateful). Other clients keep using bearer tokens.
+        $middleware->statefulApi();
+
         $middleware->alias([
             'active' => EnsureUserIsActive::class,
             'tenant' => ResolveOrganization::class,
             'platform.admin' => EnsurePlatformAdmin::class,
+            'visitor' => EnsureVisitor::class,
         ]);
 
         // The tenant context MUST be bound before route model binding, so that every
         // bound model ({event}, {member}, ...) is resolved inside the tenant scope.
         $middleware->prependToPriorityList(SubstituteBindings::class, EnsureUserIsActive::class);
         $middleware->prependToPriorityList(SubstituteBindings::class, ResolveOrganization::class);
+        // {wallet} is resolved for the authenticated visitor only.
+        $middleware->prependToPriorityList(SubstituteBindings::class, EnsureVisitor::class);
 
         // API-only: never redirect unauthenticated requests to a login page.
         $middleware->redirectGuestsTo(fn (Request $request) => null);

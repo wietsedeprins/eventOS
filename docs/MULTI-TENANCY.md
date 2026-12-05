@@ -4,6 +4,10 @@
 
 > **Sprint 1:** gebouwd met `organizations` als tenant en `organization_id` als tenant-kolom. Implementatie: `apps/backend/src/Shared/Tenancy` en `apps/backend/src/Modules/Tenancy`. De lagen 1–6 en 9 uit §2.1 zijn geïmplementeerd en getest; 7 (cache-prefix) en 8 (bestandsopslag) volgen zodra cache/bestanden tenant-data bevatten; 10 (statische analyse) staat nog open.
 
+> **Sprint 2:** laag 8 (bestandsopslag) is in gebruik voor organisatielogo's: `tenants/{organization_uuid}/branding/logo-{random}.png`. Logo's zijn bewust publiek (ze verschijnen in de bezoekersapp), worden server-side opnieuw gecodeerd naar PNG (max. 512 px, geen metadata of ingesloten code) en het vorige bestand wordt verwijderd. Private tenant-bestanden volgen later met signed URLs. White-label **niveau portaal** is gebouwd: `organization_brandings` (weergavenaam, primaire en accentkleur, logo) en het Organizer Portal zet per geselecteerde organisatie de CSS-variabelen, met automatisch leesbare tekstkleur (WCAG-contrast). Branding, dashboard en locatievelden vallen onder de automatische isolatietest; daarnaast controleren e2e-tests in de browser dat een andere organisatie 404 krijgt.
+
+> **Sprint 3:** de **visitor-grens** is gebouwd. Bezoekers zijn globaal (`visitors`); een wallet hoort altijd bij één organisatie en één event (`wallets`, samengestelde FK's). Een bezoeker ziet zijn wallets bij meerdere organisaties; `{wallet}` wordt alleen opgezocht onder de eigen wallets en zet dan de tenant-context op de organisatie van die wallet. Een organisator ziet een bezoeker pas na diens keuze voor een van zijn events (`visitor_tenant_consents`). De publieke catalogus (`/public/events`) is bewust cross-tenant, maar toont alleen publieke velden van gepubliceerde events van actieve organisaties. White-label niveau 1 in de app: na het kiezen van een event neemt de app de kleuren en het logo van de organisator over. Ledger-tabellen en wallettabellen vallen onder dezelfde samengestelde-FK-regels; het ledger heeft een hash-keten per organisatie.
+
 ## 1. Tenant-hiërarchie
 
 ```mermaid

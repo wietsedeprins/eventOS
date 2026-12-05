@@ -6,6 +6,7 @@ namespace EventOS\Modules\Audit;
 
 use EventOS\Modules\Audit\Models\AuditLog;
 use EventOS\Modules\Identity\Models\User;
+use EventOS\Modules\Identity\Models\Visitor;
 use EventOS\Modules\Tenancy\Models\Organization;
 use EventOS\Shared\Tenancy\TenantContext;
 use Illuminate\Database\Eloquent\Model;
@@ -19,7 +20,7 @@ use Illuminate\Support\Str;
 final class AuditLogger
 {
     /** Attributes that must never end up in an audit record. */
-    private const REDACTED = ['password', 'token', 'token_hash', 'remember_token'];
+    private const REDACTED = ['password', 'token', 'token_hash', 'remember_token', 'access_token', 'refresh_token', 'secret'];
 
     public function __construct(
         private readonly TenantContext $tenant,
@@ -35,9 +36,14 @@ final class AuditLogger
         ?Model $subject = null,
         array $metadata = [],
         Organization|false|null $organization = null,
-        ?User $actor = null,
+        User|Visitor|null $actor = null,
     ): AuditLog {
         $actor ??= $this->request->user();
+        $actorType = match (true) {
+            $actor instanceof User => 'user',
+            $actor instanceof Visitor => 'visitor',
+            default => 'system',
+        };
         $organizationId = match (true) {
             $organization instanceof Organization => $organization->id,
             $organization === false => null,
@@ -46,9 +52,9 @@ final class AuditLogger
 
         return AuditLog::query()->create([
             'organization_id' => $organizationId,
-            'actor_type' => $actor instanceof User ? 'user' : 'system',
+            'actor_type' => $actorType,
             'actor_user_id' => $actor instanceof User ? $actor->id : null,
-            'actor_uuid' => $actor instanceof User ? $actor->uuid : null,
+            'actor_uuid' => $actor instanceof User || $actor instanceof Visitor ? $actor->uuid : null,
             'action' => $action,
             'subject_type' => $subject !== null ? Str::snake(class_basename($subject)) : null,
             'subject_uuid' => $subject?->getAttribute('uuid'),
