@@ -12,6 +12,8 @@ import 'package:sqlite3/sqlite3.dart';
 ///  media         QR medium secrets of allocated wallets
 ///  transactions  local ledger: every authorization, hash-chained and server-signed; outbox
 ///  batches       sync batches in flight (resent with the same uuid after an interruption)
+///  staff_sessions  the staff member signed in on each device (kassa-PIN verified here)
+///  pin_attempts  failed PIN attempts per device and staff member (lockout)
 ///  audit_log     every decision, approved or declined
 class Store {
   Store(this.db) {
@@ -55,6 +57,8 @@ class Store {
       CREATE INDEX IF NOT EXISTS transactions_wallet ON transactions (wallet, sync_status);
       CREATE INDEX IF NOT EXISTS transactions_terminal ON transactions (terminal, sync_status);
       CREATE TABLE IF NOT EXISTS batches (uuid TEXT PRIMARY KEY, created_at TEXT NOT NULL, status TEXT NOT NULL); -- open | done
+      CREATE TABLE IF NOT EXISTS staff_sessions (device TEXT PRIMARY KEY, staff TEXT NOT NULL, name TEXT NOT NULL, signed_in_at TEXT NOT NULL, expires_at TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS pin_attempts (device TEXT NOT NULL, staff TEXT NOT NULL, failures INTEGER NOT NULL DEFAULT 0, locked_until TEXT, PRIMARY KEY (device, staff));
       CREATE TABLE IF NOT EXISTS audit_log (id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT NOT NULL, action TEXT NOT NULL, device TEXT, tx TEXT, detail TEXT);
     ''');
   }

@@ -46,6 +46,7 @@ use EventOS\Modules\Platform\Http\Controllers\Admin\AdminStatsController;
 use EventOS\Modules\Platform\Http\Controllers\PlatformInfoController;
 use EventOS\Modules\Pos\Http\Controllers\PointOfSaleController;
 use EventOS\Modules\Pos\Http\Controllers\PosController;
+use EventOS\Modules\Pos\Http\Controllers\PosPinController;
 use EventOS\Modules\Pos\Http\Controllers\SaleController;
 use EventOS\Modules\Pos\Http\Controllers\TerminalAssignmentController;
 use EventOS\Modules\Tenancy\Http\Controllers\Admin\AdminOrganizationController;
@@ -156,6 +157,8 @@ Route::prefix('v1')->middleware('throttle:api')->group(function (): void {
         Route::get('me', [MeController::class, 'show'])->name('me.show');
         Route::patch('me', [MeController::class, 'update'])->name('me.update');
         Route::put('me/password', [MeController::class, 'changePassword'])->name('me.password');
+        Route::put('me/pos-pin', [PosPinController::class, 'update'])->middleware('throttle:pos-pin')->name('me.pos-pin.update');
+        Route::delete('me/pos-pin', [PosPinController::class, 'destroy'])->name('me.pos-pin.destroy');
         Route::get('me/organizations', [OrganizationController::class, 'mine'])->name('me.organizations');
 
         Route::post('organizations', [OrganizationController::class, 'store'])->middleware('throttle:create-organization')->name('organizations.store');

@@ -8,6 +8,7 @@ environment:
 
 dependencies:
   args: ^2.5.0
+  bcrypt: ^1.2.0
   eventos_offline:
     path: ../../packages/dart-offline
   sqlite3: ^2.4.0

@@ -106,6 +106,7 @@ final class EventOSServiceProvider extends ServiceProvider
         RateLimiter::for('visitor-wallet-write', fn (Request $request) => Limit::perMinute(20)->by('wallet-write:'.$principal($request)));
         RateLimiter::for('payment-webhooks', fn (Request $request) => Limit::perMinute(600)->by('webhooks:'.$request->ip()));
         RateLimiter::for('edge-enroll', fn (Request $request) => Limit::perMinute(10)->by('edge-enroll:'.$request->ip()));
+        RateLimiter::for('pos-pin', fn (Request $request) => Limit::perMinute(10)->by('pos-pin:'.($request->user()?->getAuthIdentifier() ?? $request->ip())));
         RateLimiter::for('edge', fn (Request $request) => Limit::perMinute(1200)->by('edge:'.$request->bearerToken()));
         RateLimiter::for('create-organization', fn (Request $request) => Limit::perHour(10)->by('org:'.$request->user()?->id));
     }

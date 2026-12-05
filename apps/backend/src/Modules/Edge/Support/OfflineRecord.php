@@ -54,6 +54,10 @@ final class OfflineRecord
             && Protocol::isHash($server['prev'] ?? null) && Protocol::isHash($server['request'] ?? null)
             && Protocol::isUuid($server['allocation'] ?? null) && Protocol::isUuid($server['wallet'] ?? null)
             && Protocol::isCount($server['amount'] ?? null, 1) && Protocol::isCount($server['remaining'] ?? null);
+        // Optional (Sprint 7): the staff member signed in on the device, verified by the local server.
+        if (array_key_exists('staff', $device) && ! Protocol::isUuid($device['staff'])) {
+            return null;
+        }
         if (! $ok || ! array_is_list($device['lines']) || $device['lines'] === [] || count($device['lines']) > 50) {
             return null;
         }

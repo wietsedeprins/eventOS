@@ -338,7 +338,7 @@ Future<void> main(List<String> argv) async {
 
   try {
     await scenario('0. Registratie en configuratie (online)',
-        'Local Server registreert zich met een eenmalige code en CSR, ontvangt een servercertificaat van de site-CA, de getekende configuratie (catalogus) en vooraf gereserveerde offline budgetten. Drie POS-toestellen registreren zich via de Local Server (mTLS-clientcertificaat).',
+        'Local Server registreert zich met een eenmalige code en CSR, ontvangt een servercertificaat van de site-CA, de getekende configuratie (catalogus) en vooraf gereserveerde offline budgetten. Drie POS-toestellen registreren zich via de Local Server (mTLS-clientcertificaat); een kassier meldt zich aan met de kassa-PIN, die de Local Server ook offline controleert.',
         (s) async {
       await run(exe, [
         '--data',
@@ -357,6 +357,22 @@ Future<void> main(List<String> argv) async {
             dbPath: '${work.path}/pos-$i.db', server: lsUri, code: dev['code'] as String, caPem: dev['ca_certificate'] as String, name: 'Kassa ${i + 1}'));
       }
       s.check(pos.length == 3, '3 POS-toestellen geregistreerd met een clientcertificaat van de site-CA');
+      // Sprint 7: no sale without a signed-in cashier; the local server verifies the kassa-PIN.
+      final staff = setup['staff'] as Map<String, dynamic>, other = setup['other_staff'] as Map<String, dynamic>;
+      final unsigned = await pos[0].pay(qr: a.qr(), lines: const [], amount: 1);
+      s.check(unsigned.code == DeclineCode.staffNotSignedIn, 'zonder aangemelde kassier geen verkoop (${unsigned.code})');
+      final names = await pos[0].staffList();
+      s.check(names.any((n) => n['user'] == staff['user']) && !names.any((n) => n['user'] == other['user']),
+          'kassa toont enkel medewerkers met rechten op dit verkooppunt (${names.length})');
+      final wrong = await pos[0].signIn(staff['user'] as String, '417263');
+      s.check(!wrong.ok && wrong.code == DeclineCode.invalidPin, 'foute kassa-PIN geweigerd (${wrong.code}, nog ${wrong.attemptsLeft} pogingen)');
+      final foreign = await pos[0].signIn(other['user'] as String, other['pin'] as String);
+      s.check(!foreign.ok, 'medewerker van een ander verkooppunt kan niet aanmelden (${foreign.code})');
+      for (final p in pos) {
+        final r = await p.signIn(staff['user'] as String, staff['pin'] as String);
+        if (!r.ok) throw StateError('sign-in: ${r.code}');
+      }
+      s.check(pos.every((p) => p.staff?.staff == staff['user']), 'kassier aangemeld op de 3 toestellen met de kassa-PIN');
       await waitFor('allocations', () => ls.activeAllocations == 4);
       s.check(ls.activeAllocations == 4, 'Local Server ontving 4 getekende allocaties (Ed25519 geverifieerd)');
       final balance = await cloud.wallet(a.wallet);

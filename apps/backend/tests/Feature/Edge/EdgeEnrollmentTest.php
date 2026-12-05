@@ -111,7 +111,7 @@ class EdgeEnrollmentTest extends TestCase
         $this->assertSame(5000, $body['policy']['max_transaction_amount']);
         $this->assertSame(30, $body['policy']['max_offline_minutes']);
         $item = $body['points_of_sale'][0]['catalog'][0];
-        $this->assertSame(['product' => $beer->uuid, 'name' => 'Pils', 'unit' => 350, 'vat' => '21', 'deposit' => 100], array_diff_key($item, ['price' => 1]));
+        $this->assertSame(['product' => $beer->uuid, 'name' => 'Pils', 'category' => null, 'unit' => 350, 'vat' => '21', 'deposit' => 100], array_diff_key($item, ['price' => 1]));
         $this->assertSame($this->terminal()->uuid, $body['points_of_sale'][0]['terminals'][0]['uuid']);
     }
 }

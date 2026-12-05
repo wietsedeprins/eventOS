@@ -7,6 +7,7 @@ import 'package:eventos_offline/eventos_offline.dart';
 import 'authorizer.dart';
 import 'cloud.dart';
 import 'net.dart';
+import 'staff.dart';
 import 'store.dart';
 
 /// The local API on the event LAN: HTTPS with mutual TLS.
@@ -18,7 +19,8 @@ import 'store.dart';
 ///  - only /v1/health and /v1/enroll (code-protected, forwarded to the cloud) work without a
 ///    client certificate.
 class LocalApi {
-  LocalApi(this.store, this.authorizer, this.cloud, {required this.certificatePem, required this.privateKeyPem, required this.caPem, this.log});
+  LocalApi(this.store, this.authorizer, this.cloud, {required this.certificatePem, required this.privateKeyPem, required this.caPem, this.log})
+      : staff = StaffAuth(store, authorizer);
 
   final Store store;
   final Authorizer authorizer;
@@ -27,6 +29,7 @@ class LocalApi {
   final String privateKeyPem;
   final String caPem;
   final void Function(String)? log;
+  final StaffAuth staff;
 
   HttpServer? _server;
   static const _maxBody = 64 * 1024;
@@ -84,36 +87,80 @@ class LocalApi {
         final signed = Signed.fromJson(body);
         if (signed == null) return await _json(res, 400, {'code': DeclineCode.invalidRequest, 'message': 'payload en signature zijn verplicht.'});
         final decision = authorizer.authorize(device['uuid'] as String, signed.payload, signed.signature);
-        if (decision.approved) log?.call('authorized ${PaymentRequest.parse(signed.payload)?.amount} for ${device['name']}');
+        // Console log without amounts, wallets or QR codes: those stay in the database.
+        if (decision.approved) log?.call('authorized a payment for ${device['name']}');
         return await _json(res, decision.status, decision.body);
       }
       if (req.method == 'GET' && path.startsWith('/v1/payments/')) {
         final tx = path.substring('/v1/payments/'.length);
-        final row = store.db.select('SELECT server_payload, server_signature FROM transactions WHERE tx = ? AND device = ?', [tx, device['uuid']]);
+        final row = store.db.select('SELECT server_payload, server_signature, sync_status FROM transactions WHERE tx = ? AND device = ?', [tx, device['uuid']]);
         if (row.isEmpty) return await _json(res, 404, {'code': 'not_found', 'message': 'Onbekende betaling.'});
         return await _json(res, 200, {
           'data': {
-            'authorization': {'payload': row.first['server_payload'], 'signature': row.first['server_signature']}
+            'authorization': {'payload': row.first['server_payload'], 'signature': row.first['server_signature']},
+            'sync': row.first['sync_status'],
           }
         });
       }
       if (req.method == 'GET' && path == '/v1/device/state') {
+        final unsynced = store.db.select("SELECT COUNT(*) AS n FROM transactions WHERE device = ? AND sync_status = 'pending'", [device['uuid']]).first['n'];
         return await _json(res, 200, {
-          'data': {'seq': device['last_seq'], 'prev': device['last_hash']}
+          'data': {
+            'seq': device['last_seq'],
+            'prev': device['last_hash'],
+            'mode': mode(),
+            'unsynced': unsynced,
+            'last_cloud_contact': store.meta('last_cloud_contact'),
+            'config_version': authorizer.config?.version,
+            'staff': staff.session(device['uuid'] as String),
+          }
+        });
+      }
+      // This device's own authorizations and whether the cloud has them yet (sync status).
+      if (req.method == 'GET' && path == '/v1/device/transactions') {
+        final limit = (int.tryParse(req.uri.queryParameters['limit'] ?? '') ?? 100).clamp(1, 500);
+        final rows = store.db
+            .select('SELECT tx, sync_status, authorized_at FROM transactions WHERE device = ? ORDER BY server_seq DESC LIMIT ?', [device['uuid'], limit]);
+        return await _json(res, 200, {
+          'data': [
+            for (final r in rows) {'tx': r['tx'], 'sync': r['sync_status'], 'authorized_at': r['authorized_at']}
+          ]
+        });
+      }
+      if (req.method == 'GET' && path == '/v1/staff') {
+        return await _json(res, 200, {'data': staff.list(device['terminal'] as String)});
+      }
+      if (req.method == 'POST' && path == '/v1/staff/login') {
+        final decision = await staff.signIn(Map<String, Object?>.from(device), await _body(req));
+        return await _json(res, decision.status, decision.body);
+      }
+      if (req.method == 'POST' && path == '/v1/staff/logout') {
+        staff.signOut(device['uuid'] as String);
+        return await _json(res, 200, {
+          'data': {'signed_out': true}
         });
       }
       if (req.method == 'GET' && path == '/v1/catalog') {
         final config = authorizer.config;
         if (config == null) return await _json(res, 503, {'code': DeclineCode.notConfigured, 'message': 'Nog geen configuratie.'});
         final terminal = device['terminal'] as String;
+        final pos = config.pointOfSaleOf(terminal);
+        final products = config.catalogFor(terminal).values.toList();
+        final used = {for (final p in products) p['category']};
         return await _json(res, 200, {
           'data': {
             'config_version': config.version,
-            'terminal': terminal,
-            'point_of_sale': config.pointOfSaleOf(terminal)?['name'],
+            'event': {'uuid': config.eventUuid, 'name': config.eventName},
+            'point_of_sale': pos == null ? null : {'uuid': pos['uuid'], 'name': pos['name']},
+            'terminal': {'uuid': terminal, 'name': config.terminal(terminal)?['name']},
+            'device': {'uuid': device['uuid'], 'name': device['name']},
             'currency': config.currency,
             'mode': mode(),
-            'products': config.catalogFor(terminal).values.toList(),
+            'categories': [
+              for (final c in config.categories)
+                if (used.contains(c['uuid'])) c,
+            ],
+            'products': products,
           },
         });
       }

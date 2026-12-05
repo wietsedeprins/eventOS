@@ -29,6 +29,9 @@ trait InteractsWithEdge
     /** @var array{uuid: string, secret: string} */
     protected array $qr;
 
+    /** Cashier the local server signed in on the device (Sprint 7); recorded as `staff` when set. */
+    protected ?string $cashier = null;
+
     protected static function p256(): \OpenSSLAsymmetricKey
     {
         $key = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_EC, 'curve_name' => 'prime256v1']);
@@ -119,7 +122,7 @@ trait InteractsWithEdge
             'seq' => $this->device['seq'] + 1, 'prev' => $this->device['prev'], 'at' => $time,
             'qr' => $qr ?? QrCode::generate($this->qr['uuid'], $this->qr['secret'], QrCode::step($at)),
             'lines' => $payloadLines, 'amount' => $amount, 'currency' => 'EUR',
-        ], $deviceOverrides);
+        ] + ($this->cashier !== null ? ['staff' => $this->cashier] : []), $deviceOverrides);
         $devicePayload = json_encode($device, JSON_UNESCAPED_SLASHES);
         $server = array_merge([
             'v' => 2, 'type' => 'authorization', 'tx' => $device['tx'], 'event' => $this->liveEvent->uuid, 'server' => $this->server['uuid'],

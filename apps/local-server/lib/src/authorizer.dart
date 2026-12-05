@@ -20,7 +20,8 @@ class Decision {
 /// Authorizes wallet payments against offline allocations — the explicit offline payment
 /// protocol (docs/OFFLINE-PROTOCOL.md §6). There is no other path to "paid":
 ///
-///  1. the request is signed by an enrolled, active device (key from the signed config);
+///  1. the request is signed by an enrolled, active device (key from the signed config), for
+///     the staff member signed in on it with their kassa-PIN, who may still work the terminal;
 ///  2. idempotent on tx: a repeat gets the stored authorization, another payload is refused;
 ///  3. the device chain (seq/prev) continues, the device clock is within tolerance;
 ///  4. the local server has heard from the cloud within max_offline_minutes;
@@ -103,6 +104,17 @@ class Authorizer {
     }
     if (request.event != config.eventUuid || request.currency != config.currency) {
       return Decision.decline(400, DeclineCode.invalidRequest, 'Betaalaanvraag voor een ander evenement of een andere munt.');
+    }
+    // 1b. The cashier: signed in on this device (StaffAuth) and still allowed on the terminal.
+    final staff = request.staff;
+    final session = staff == null
+        ? const []
+        : store.db.select('SELECT 1 FROM staff_sessions WHERE device = ? AND staff = ? AND expires_at > ?', [request.device, staff, protocolTime(now())]);
+    if (session.isEmpty) {
+      return Decision.decline(401, DeclineCode.staffNotSignedIn, 'Geen medewerker aangemeld op dit toestel. Meld je opnieuw aan met je kassa-PIN.');
+    }
+    if (!config.staffFor(request.terminal).containsKey(staff)) {
+      return Decision.decline(403, DeclineCode.staffNotAllowed, 'Deze medewerker mag niet (meer) aan deze terminal werken.');
     }
     // 3. Device chain and clock.
     if (request.seq != (device['last_seq'] as int) + 1 || request.prev != device['last_hash']) {

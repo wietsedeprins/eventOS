@@ -5,6 +5,7 @@ namespace Tests\Feature\Edge;
 use EventOS\Modules\Catalog\Models\ProductPrice;
 use EventOS\Modules\Edge\Models\OfflineTransaction;
 use EventOS\Modules\Edge\Support\Es256;
+use EventOS\Modules\Identity\Authorization\SystemRoles;
 use EventOS\Modules\Ledger\Enums\AccountCode;
 use EventOS\Modules\Pos\Models\Sale;
 use EventOS\Modules\Wallet\Models\WalletReservation;
@@ -28,6 +29,10 @@ class OfflinePaymentSyncTest extends TestCase
         $this->createQr();
         $this->enrollServer();
         $this->enrollDevice();
+        $cashier = $this->member($this->org, SystemRoles::STAFF);
+        $this->assign($this->liveEvent, $cashier, SystemRoles::EVENT_STAFF);
+        $this->assignToTerminal($cashier, $this->terminal(), true);
+        $this->cashier = $cashier->uuid;
     }
 
     public function test_allocations_reserve_the_budget_up_front_and_are_idempotent(): void

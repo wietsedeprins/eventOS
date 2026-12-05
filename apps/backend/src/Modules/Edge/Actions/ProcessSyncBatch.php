@@ -14,7 +14,10 @@ use EventOS\Modules\Edge\Support\Es256;
 use EventOS\Modules\Edge\Support\OfflineRecord;
 use EventOS\Modules\Edge\Support\Protocol;
 use EventOS\Modules\Events\Models\Event;
+use EventOS\Modules\Identity\Models\User;
 use EventOS\Modules\Pos\Models\Terminal;
+use EventOS\Modules\Pos\PosAccess;
+use EventOS\Modules\Tenancy\Models\Membership;
 use EventOS\Modules\Wallet\Models\Wallet;
 use EventOS\Modules\Wallet\Models\WalletMedium;
 use EventOS\Modules\Wallet\Models\WalletReservation;
@@ -45,6 +48,7 @@ final class ProcessSyncBatch
     public function __construct(
         private readonly BookOfflineSale $book,
         private readonly AuditLogger $audit,
+        private readonly PosAccess $access,
     ) {}
 
     /**
@@ -133,11 +137,27 @@ final class ProcessSyncBatch
             return ['tx' => $tx, 'status' => 'rejected', 'code' => 'allocation_mismatch'];
         }
 
+        // The cashier: the staff member the local server let sign in on this device. Recorded on
+        // the sale when (still) allowed on the terminal; otherwise flagged for review, never a
+        // reason to refuse money that was already authorized against a reserved allocation.
+        $staffUser = null;
+        $staffFlag = null;
+        if (! isset($d['staff'])) {
+            $staffFlag = 'staff_missing';
+        } else {
+            $staffUser = User::query()->where('uuid', $d['staff'])
+                ->whereIn('id', Membership::query()->where('organization_id', $server->organization_id)->select('user_id'))->first();
+            if ($staffUser === null || ! $this->access->memberMayUseTerminal($staffUser, $terminal)) {
+                $staffUser = null;
+                $staffFlag = 'staff_not_allowed';
+            }
+        }
+
         // Prices are checked before the transaction (read-only); stock price rows never change.
         $cart = BookOfflineSale::priceLines($terminal, $d['lines'], $record->authorizedAt, $policy->max_offline_minutes + 60);
 
         try {
-            return DB::transaction(function () use ($server, $policy, $batchUuid, $record, $tx, $d, $s, $device, $terminal, $reservation, $wallet, $cart): array {
+            return DB::transaction(function () use ($server, $policy, $batchUuid, $record, $tx, $d, $s, $device, $terminal, $reservation, $wallet, $cart, $staffUser, $staffFlag): array {
                 /** @var LocalServer $lockedServer */
                 $lockedServer = LocalServer::query()->whereKey($server->id)->lockForUpdate()->firstOrFail();
                 if ($s['seq'] <= $lockedServer->last_server_seq) {
@@ -169,6 +189,9 @@ final class ProcessSyncBatch
                 if ($record->authorizedAt->greaterThan(now()->addMinutes(5))) {
                     $flags[] = 'future_timestamp';
                 }
+                if ($staffFlag !== null) {
+                    $flags[] = $staffFlag;
+                }
 
                 $conflict = match (true) {
                     $lockedDevice->revoked_at !== null && $lockedDevice->revoked_at->lessThanOrEqualTo($record->authorizedAt) => 'device_revoked',
@@ -186,7 +209,7 @@ final class ProcessSyncBatch
                 $saleId = null;
                 if ($conflict === null) {
                     /** @var array{lines: list<array<string, mixed>>, amount: int, net: int, vat: int, deposit: int} $cart */
-                    $sale = ($this->book)($tx, $lockedWallet, $terminal, $cart, $record->authorizedAt, true, 'local_server', $server->uuid);
+                    $sale = ($this->book)($tx, $lockedWallet, $terminal, $cart, $record->authorizedAt, true, 'local_server', $server->uuid, $staffUser?->id);
                     $saleUuid = $sale->uuid;
                     $saleId = $sale->id;
                     $lockedReservation->forceFill([

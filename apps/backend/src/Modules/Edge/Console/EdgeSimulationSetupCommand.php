@@ -45,6 +45,8 @@ final class EdgeSimulationSetupCommand extends Command
         }
         $org = Organization::query()->where('slug', DemoSeeder::ORGANIZATION_SLUG)->sole();
         $admin = User::query()->where('email', DemoSeeder::ACCOUNTS['organization_admin'])->sole();
+        $staffUser = User::query()->where('email', DemoSeeder::ACCOUNTS['staff'])->sole();
+        $volunteer = User::query()->where('email', 'bar@zomerklanken.test')->sole();
         $event = Event::acrossTenants()->where('organization_id', $org->id)->where('slug', 'zomerklanken-festival-2027')->sole();
 
         $wallets = [];
@@ -84,6 +86,11 @@ final class EdgeSimulationSetupCommand extends Command
             'event' => $event->uuid,
             'organizer_token' => $admin->createToken('edge-simulation')->plainTextToken,
             'wallets' => $wallets,
+            // Sprint 7: kassa-PIN sign-in. The staff member works the whole main bar; the volunteer
+            // only a food stand terminal (must be refused at the main bar); the manager sets up devices.
+            'staff' => ['user' => $staffUser->uuid, 'name' => $staffUser->name, 'pin' => DemoSeeder::POS_PIN],
+            'other_staff' => ['user' => $volunteer->uuid, 'name' => $volunteer->name, 'pin' => DemoSeeder::POS_PIN],
+            'manager' => ['email' => DemoSeeder::ACCOUNTS['event_manager'], 'password' => DemoSeeder::PASSWORD],
         ] + $result, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
 
         return self::SUCCESS;

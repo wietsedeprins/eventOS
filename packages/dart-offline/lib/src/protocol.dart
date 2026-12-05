@@ -74,12 +74,17 @@ class PaymentRequest {
     required this.lines,
     required this.amount,
     required this.currency,
+    this.staff,
   });
 
   final String tx;
   final String event;
   final String device;
   final String terminal;
+
+  /// The staff member signed in on the device (the local server verified their kassa-PIN).
+  /// Optional in the format so older records stay valid; the local server requires it.
+  final String? staff;
   final int seq;
   final String prev;
   final String at;
@@ -96,6 +101,7 @@ class PaymentRequest {
         'event': event,
         'device': device,
         'terminal': terminal,
+        if (staff != null) 'staff': staff,
         'seq': seq,
         'prev': prev,
         'at': at,
@@ -118,6 +124,7 @@ class PaymentRequest {
     if (j['seq'] is! int || (j['seq'] as int) < 1 || j['prev'] is! String || !RegExp(r'^[0-9a-f]{64}$').hasMatch(j['prev'] as String)) return null;
     if (parseProtocolTime(j['at']) == null || j['qr'] is! String || j['amount'] is! int || (j['amount'] as int) < 1 || j['currency'] is! String) return null;
     if (lines is! List || lines.isEmpty || lines.length > 50) return null;
+    if (j.containsKey('staff') && !isUuid(j['staff'])) return null;
     final parsed = [for (final l in lines) PaymentLine.fromJson(l)];
     if (parsed.any((l) => l == null)) return null;
     return PaymentRequest(
@@ -132,6 +139,7 @@ class PaymentRequest {
       lines: parsed.cast<PaymentLine>(),
       amount: j['amount'] as int,
       currency: j['currency'] as String,
+      staff: j['staff'] as String?,
     );
   }
 }
@@ -232,4 +240,8 @@ class DeclineCode {
   static const notConfigured = 'not_configured';
   static const deviceRevoked = 'device_revoked';
   static const terminalInactive = 'terminal_inactive';
+  static const staffNotSignedIn = 'staff_not_signed_in';
+  static const staffNotAllowed = 'staff_not_allowed';
+  static const invalidPin = 'invalid_pin';
+  static const pinLocked = 'pin_locked';
 }

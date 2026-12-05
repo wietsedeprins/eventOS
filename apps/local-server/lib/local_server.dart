@@ -18,6 +18,7 @@ export 'src/authorizer.dart';
 export 'src/cloud.dart';
 export 'src/config.dart';
 export 'src/net.dart';
+export 'src/staff.dart';
 export 'src/store.dart';
 export 'src/sync.dart';
 
