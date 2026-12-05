@@ -26,7 +26,7 @@ final class WalletBinding
         $wallet = Wallet::acrossTenants()
             ->where('uuid', $value)
             ->where('visitor_id', $visitor->id)
-            ->with(['organization', 'event.organization.branding', 'balance'])
+            ->with(['organization', 'event.organization.branding', 'accounts'])
             ->firstOrFail();
 
         app(TenantContext::class)->set($wallet->organization);

@@ -33,4 +33,28 @@ return [
      | libsodium secret key). Generate with: php artisan eventos:signing-key
      */
     'snapshot_signing_key' => env('EVENTOS_SNAPSHOT_SIGNING_KEY'),
+
+    /*
+     | Payment providers (swappable, see EventOS\Modules\Payments\Contracts\PaymentProvider).
+     | The sandbox provider moves no real money and is refused in production.
+     */
+    'payments' => [
+        'default' => env('EVENTOS_PAYMENT_PROVIDER', 'sandbox'),
+        'intent_ttl_minutes' => (int) env('EVENTOS_PAYMENT_INTENT_TTL_MINUTES', 30),
+        'providers' => [
+            'sandbox' => [
+                'enabled' => (bool) env('EVENTOS_SANDBOX_PAYMENTS', env('APP_ENV') !== 'production'),
+                'webhook_secret' => env('EVENTOS_SANDBOX_WEBHOOK_SECRET'),
+                'tolerance_seconds' => 300,
+            ],
+        ],
+    ],
+
+    /*
+     | Offline budgets (wallet reservations for offline payments; settlement in a later sprint).
+     */
+    'reservations' => [
+        'max_amount' => (int) env('EVENTOS_RESERVATION_MAX', 5000),
+        'ttl_hours' => (int) env('EVENTOS_RESERVATION_TTL_HOURS', 24),
+    ],
 ];

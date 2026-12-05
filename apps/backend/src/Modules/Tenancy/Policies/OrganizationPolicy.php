@@ -32,6 +32,11 @@ final class OrganizationPolicy
         return $this->allowsInOrganization($user, $organization, Permissions::SUBSCRIPTION_VIEW);
     }
 
+    public function viewFinance(User $user, Organization $organization): bool
+    {
+        return $this->allowsInOrganization($user, $organization, Permissions::FINANCE_VIEW);
+    }
+
     public function viewAuditLog(User $user, Organization $organization): bool
     {
         return $this->allowsInOrganization($user, $organization, Permissions::AUDIT_VIEW);

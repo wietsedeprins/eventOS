@@ -6,7 +6,7 @@ namespace EventOS\Modules\Wallet\Enums;
 
 enum TopupStatus: string
 {
-    /** Amount chosen in the app; no payment started yet (no PSP in this sprint). */
+    /** Amount chosen; no payment started yet (Sprint 3 rows only). */
     case Prepared = 'prepared';
     case Pending = 'pending';
     case Succeeded = 'succeeded';

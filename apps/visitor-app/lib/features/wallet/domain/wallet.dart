@@ -113,6 +113,9 @@ class WalletTransaction {
     'topup' => 'Opwaardering',
     'sale' => 'Aankoop',
     'refund' => 'Terugbetaling',
+    'refund_reserved' => 'Terugbetaling aangevraagd',
+    'sale_refund' => 'Aankoop teruggestort',
+    'reversal' => 'Correctie',
     'deposit_return' => 'Waarborg terug',
     'offline_reservation' => 'Reservering offline betalen',
     'offline_release' => 'Reservering vrijgegeven',
@@ -120,6 +123,8 @@ class WalletTransaction {
   };
 }
 
+/// An online top-up. The wallet balance only changes once the payment provider
+/// confirms the payment to the server; the app never adds credit itself.
 class PreparedTopup {
   const PreparedTopup({
     required this.id,
@@ -127,21 +132,40 @@ class PreparedTopup {
     required this.currency,
     required this.status,
     this.expiresAt,
+    this.checkoutUrl,
+    this.paymentStatus,
+    this.failureReason,
   });
 
-  factory PreparedTopup.fromJson(Map<String, dynamic> json) => PreparedTopup(
-    id: json['id'] as String,
-    amount: json['amount'] as int,
-    currency: json['currency'] as String,
-    status: json['status'] as String,
-    expiresAt: json['expires_at'] != null
-        ? DateTime.parse(json['expires_at'] as String)
-        : null,
-  );
+  factory PreparedTopup.fromJson(Map<String, dynamic> json) {
+    final payment = json['payment'] as Map<String, dynamic>?;
+    return PreparedTopup(
+      id: json['id'] as String,
+      amount: json['amount'] as int,
+      currency: json['currency'] as String,
+      status: json['status'] as String,
+      expiresAt: json['expires_at'] != null
+          ? DateTime.parse(json['expires_at'] as String)
+          : null,
+      checkoutUrl: payment?['checkout_url'] as String?,
+      paymentStatus: payment?['status'] as String?,
+      failureReason: json['failure_reason'] as String?,
+    );
+  }
 
   final String id;
   final int amount;
   final String currency;
+
+  /// pending | succeeded | failed | cancelled | expired
   final String status;
   final DateTime? expiresAt;
+
+  /// The provider's hosted payment page (only while the payment is open).
+  final String? checkoutUrl;
+  final String? paymentStatus;
+  final String? failureReason;
+
+  bool get isOpen => status == 'pending' || status == 'prepared';
+  bool get succeeded => status == 'succeeded';
 }

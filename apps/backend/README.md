@@ -77,6 +77,12 @@ De tests draaien tegen een **echte MariaDB** (`eventos_testing`, zie `phpunit.xm
 php artisan test
 ```
 
+De concurrency-tests hebben een tweede database nodig die de testgebruiker mag migreren (zonder die database worden ze overgeslagen; in CI zijn ze verplicht via `CONCURRENCY_TESTS_REQUIRED=1`):
+
+```bash
+sudo mysql -e "CREATE DATABASE eventos_concurrency; GRANT ALL ON eventos_concurrency.* TO 'eventos'@'localhost';"
+```
+
 | Suite | Inhoud |
 |---|---|
 | `tests/Feature/Auth` | Registratie, login/logout, token-expiratie, rate limiting, wachtwoordherstel, wachtwoord wijzigen |
@@ -88,6 +94,8 @@ php artisan test
 | `tests/Feature/Organizations/BrandingTest` · `DashboardTest` | Branding en logo-upload (validatie, hercodering, opslag per tenant), dashboard per rol |
 | `tests/Feature/Events/EventLocationTest` | Locatievelden, filters, archiveren, `abilities` |
 | `tests/Feature/Admin/AdminPortalTest` · `DemoDataTest` | Statistieken, instellingen (en hun effect op registratie), cross-tenant lijsten, demo-command |
+| `tests/Feature/Payments` | **Financieel**: online opwaarderen via de sandbox-provider, dubbele webhook, dubbele betaalopdracht, ongeldige handtekening, mislukte opwaardering, onvoldoende saldo, aankopen met btw/statiegeld, refunds (aankoop en uitbetaling, ook mislukt), walletblokkering, reserveringen, kaartdata, tenantgrenzen, reconciliatie |
+| `tests/Concurrency` | **Echte gelijktijdigheid**: parallelle PHP-processen (`tests/Concurrency/worker.php`) tegen de database `eventos_concurrency` — gelijktijdige betalingen, dezelfde webhook en hetzelfde betaalverzoek tegelijk |
 | `tests/Unit` | Statusovergangen, consistentie van rollen en rechten |
 
 ## Structuur
@@ -151,6 +159,11 @@ Eventrollen (per event toegewezen via `event_users`):
 | `event.update` / `event.change_status` | ✅ | |
 | `event.members.view` / `event.members.manage` | ✅ | |
 | `event.delete` | alleen via `events.manage_all` | |
+| `event.wallets.view` / `event.wallets.manage` | ✅ | |
+| `event.wallets.topup` (kassa-opwaardering) / `event.sales.create` (verkopen) | ✅ | ✅ |
+| `event.refunds.create` / `event.finance.view` | ✅ | |
+
+`finance.view` (reconciliatie) is een organisatierecht van de organisatiebeheerder. Wie `events.manage_all` heeft, heeft alle eventrechten.
 
 **Platform Superadmin** is geen rol maar de vlag `users.is_platform_admin`. Die geeft uitsluitend toegang tot `/api/v1/admin/*` en **geen** impliciete toegang tot organisaties.
 
@@ -195,13 +208,23 @@ Alle fouten zijn `application/problem+json` met een stabiele `code`. Lijsten zij
 | GET · DELETE | `/visitor/me/devices[/{device}]` | bezoeker: toestellen bekijken, verloren toestel afmelden |
 | POST | `/visitor/events/{event}/wallet` | bezoeker: evenement kiezen → wallet openen (201) of teruggeven (200) + toestemming voor die organisator |
 | GET | `/visitor/wallets[/{wallet}]` · `/visitor/wallets/{wallet}/transactions` (`?before=&limit=`) | bezoeker: eigen wallets, saldo + ondertekende snapshot, historiek uit het ledger |
-| POST | `/visitor/wallets/{wallet}/topups` | bezoeker: opwaardering voorbereiden (`amount` in cent, 500–25000, header `Idempotency-Key`) |
+| POST · GET | `/visitor/wallets/{wallet}/topups[/{topup}]` | bezoeker: online opwaardering starten (`amount` in cent, 500–25000, `Idempotency-Key`) → `payment.checkout_url`; status opvolgen |
+| GET · POST | `/visitor/wallets/{wallet}/refunds` | bezoeker: online betaald tegoed terugvragen (`Idempotency-Key`) |
+| GET · POST | `/visitor/wallets/{wallet}/reservations[/{id}/release]` | bezoeker: offline budget reserveren / vrijgeven (`Idempotency-Key`) |
 | GET · POST | `/visitor/wallets/{wallet}/qr` | bezoeker: status · QR-code aanmaken/vernieuwen (geheim één keer in het antwoord) |
 | POST | `/visitor/wallets/{wallet}/qr/block` | bezoeker: QR-code blokkeren (`reason`: lost, stolen, other) |
 
 **Beveiliging.** `{wallet}` wordt alleen opgezocht onder de wallets van de aangemelde bezoeker (anders 404) en zet daarna de tenant-context op de organisatie van de wallet. Visitor-tokens worden op user-, organizer- en adminroutes geweigerd (401) en omgekeerd. Een organisator ziet alleen bezoekers die een van zijn events kozen (`visitor_tenant_consents`).
 
-**Ledger.** `LedgerService::post()` is het enige schrijfpad: dubbel boekhouden (debet = credit), idempotent op `(source_type, source_uuid)`, hash-keten per organisatie (`verifyChain()`), append-only via databasetriggers, en een walletsaldo kan nooit negatief worden. `wallet_balances` is een projectie die in dezelfde transactie wordt bijgewerkt.
+**Ledger.** `LedgerService::post()` en `reverse()` (tegenboeking) zijn het enige schrijfpad: dubbel boekhouden (debet = credit), idempotent op `(source_type, source_uuid)`, hash-keten per organisatie (`verifyChain()`), append-only via databasetriggers, en een walletsaldo kan nooit negatief worden. `wallet_accounts` (saldo per subrekening) en het append-only `wallet_ledger` worden in dezelfde transactie bijgewerkt.
+
+### Cashless en betalingen (Sprint 4)
+
+Organisatorendpoints onder `/organizations/{org}/events/{event}`: `wallets` (lijst, detail, transacties, `lookup` met QR, `block`/`unblock`, kassa-`topups`, `refunds`), `purchases` (registreren, terugstorten), `refunds`, `finance/report`. Op organisatieniveau `finance/reconciliations`. Providerwebhooks: `POST /api/v1/webhooks/payments/{provider}`. Details, boekingen en regels: [docs/FINANCIAL-ARCHITECTURE.md §8](../../docs/FINANCIAL-ARCHITECTURE.md) en [docs/API.md §2.2](../../docs/API.md).
+
+**Sandbox-betalingen.** Een opwaardering in de app geeft een `checkout_url` naar `/sandbox/checkout/{ref}` op deze backend: kies *Betalen*, *mislukken* of *annuleren*; de uitkomst komt binnen als ondertekende webhook, zoals bij een echte provider. Er wordt geen echt geld verrekend en er worden geen kaartgegevens gevraagd.
+
+**Onderhoud.** `php artisan eventos:finance:maintain` (via de scheduler elke 5 minuten; met `--reconcile` dagelijks) sluit verlopen betalingen af, probeert onbeantwoorde refunds opnieuw en geeft verlopen reserveringen vrij. Draai in productie `php artisan schedule:work` of een cron voor `schedule:run`.
 
 **QR-code (EOS1).** `EOS1:{medium}:{stap}:{mac}` met stap = unix-tijd / 30 en mac = HMAC-SHA256 (16 bytes, base64url) met het geheim van het medium. Geldig ±1 stap. Testvectoren: [`docs/test-vectors`](../../docs/test-vectors), gedeeld met de app.
 
@@ -224,3 +247,7 @@ Via `PATCH /admin/settings` (of de Platform Admin): `platform_name`, `support_em
 | `EVENTOS_SNAPSHOT_SIGNING_KEY` | Ed25519-seed (base64, 32 bytes) voor walletsnapshots; maak aan met `php artisan eventos:signing-key`. **Verplicht in productie**; lokaal wordt een sleutel afgeleid van `APP_KEY` |
 | `EVENTOS_VISITOR_APP_LINK` | Basis van deep links in bezoekersmails (standaard `eventos://app`) |
 | `EVENTOS_VISITOR_ACCESS_TTL_MINUTES` · `EVENTOS_VISITOR_REFRESH_TTL_DAYS` | Levensduur access token (15 min) en refresh token (60 dagen) |
+| `EVENTOS_PAYMENT_PROVIDER` | Standaard betaalprovider (`sandbox`) |
+| `EVENTOS_SANDBOX_PAYMENTS` · `EVENTOS_SANDBOX_WEBHOOK_SECRET` | Sandbox aan/uit (wordt in productie altijd geweigerd) · webhookgeheim (lokaal afgeleid van `APP_KEY`) |
+| `EVENTOS_PAYMENT_INTENT_TTL_MINUTES` | Hoe lang een online betaling open blijft (30) |
+| `EVENTOS_RESERVATION_MAX` · `EVENTOS_RESERVATION_TTL_HOURS` | Max. offline budget per wallet in cent (5000) · geldigheid (24 u) |

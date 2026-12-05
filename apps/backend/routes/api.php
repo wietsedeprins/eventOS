@@ -10,6 +10,7 @@
 |  - organizations/{organization}/* → Organizer boundary, tenant-scoped ('tenant' middleware)
 |  - admin/*                    → Platform Admin boundary ('platform.admin' middleware)
 |  - public/*                   → public event catalogue + snapshot keys (visitor app)
+|  - webhooks/payments/{p}      → payment provider notifications (signature-verified, no token)
 |  - visitor/*                  → Visitor boundary: visitor tokens only ('visitor' middleware);
 |                                 {wallet} only resolves wallets of the authenticated visitor
 */
@@ -29,6 +30,10 @@ use EventOS\Modules\Identity\Http\Controllers\MeController;
 use EventOS\Modules\Identity\Http\Controllers\Visitor\VisitorAuthController;
 use EventOS\Modules\Identity\Http\Controllers\Visitor\VisitorPasswordResetController;
 use EventOS\Modules\Identity\Http\Controllers\Visitor\VisitorProfileController;
+use EventOS\Modules\Payments\Http\Controllers\Organizer\FinanceController;
+use EventOS\Modules\Payments\Http\Controllers\Organizer\RefundController;
+use EventOS\Modules\Payments\Http\Controllers\PaymentWebhookController;
+use EventOS\Modules\Payments\Http\Controllers\VisitorRefundController;
 use EventOS\Modules\Platform\Http\Controllers\Admin\AdminSettingsController;
 use EventOS\Modules\Platform\Http\Controllers\Admin\AdminStatsController;
 use EventOS\Modules\Platform\Http\Controllers\PlatformInfoController;
@@ -39,7 +44,10 @@ use EventOS\Modules\Tenancy\Http\Controllers\InvitationController;
 use EventOS\Modules\Tenancy\Http\Controllers\MemberController;
 use EventOS\Modules\Tenancy\Http\Controllers\OrganizationController;
 use EventOS\Modules\Tenancy\Http\Controllers\RoleController;
+use EventOS\Modules\Wallet\Http\Controllers\Organizer\EventWalletController;
+use EventOS\Modules\Wallet\Http\Controllers\Organizer\PurchaseController;
 use EventOS\Modules\Wallet\Http\Controllers\PublicKeyController;
+use EventOS\Modules\Wallet\Http\Controllers\ReservationController;
 use EventOS\Modules\Wallet\Http\Controllers\TopupController;
 use EventOS\Modules\Wallet\Http\Controllers\WalletController;
 use EventOS\Modules\Wallet\Http\Controllers\WalletQrController;
@@ -94,6 +102,12 @@ Route::prefix('v1')->middleware('throttle:api')->group(function (): void {
             Route::get('wallets/{wallet}', [WalletController::class, 'show'])->name('wallets.show');
             Route::get('wallets/{wallet}/transactions', [WalletTransactionController::class, 'index'])->name('wallets.transactions');
             Route::post('wallets/{wallet}/topups', [TopupController::class, 'store'])->middleware('throttle:visitor-wallet-write')->name('wallets.topups.store');
+            Route::get('wallets/{wallet}/topups/{topup}', [TopupController::class, 'show'])->whereUuid('topup')->name('wallets.topups.show');
+            Route::get('wallets/{wallet}/refunds', [VisitorRefundController::class, 'index'])->name('wallets.refunds.index');
+            Route::post('wallets/{wallet}/refunds', [VisitorRefundController::class, 'store'])->middleware('throttle:visitor-wallet-write')->name('wallets.refunds.store');
+            Route::get('wallets/{wallet}/reservations', [ReservationController::class, 'index'])->name('wallets.reservations.index');
+            Route::post('wallets/{wallet}/reservations', [ReservationController::class, 'store'])->middleware('throttle:visitor-wallet-write')->name('wallets.reservations.store');
+            Route::post('wallets/{wallet}/reservations/{reservation}/release', [ReservationController::class, 'release'])->whereUuid('reservation')->middleware('throttle:visitor-wallet-write')->name('wallets.reservations.release');
             Route::get('wallets/{wallet}/qr', [WalletQrController::class, 'show'])->name('wallets.qr.show');
             Route::post('wallets/{wallet}/qr', [WalletQrController::class, 'store'])->middleware('throttle:visitor-wallet-write')->name('wallets.qr.store');
             Route::post('wallets/{wallet}/qr/block', [WalletQrController::class, 'block'])->middleware('throttle:visitor-wallet-write')->name('wallets.qr.block');
@@ -101,6 +115,10 @@ Route::prefix('v1')->middleware('throttle:api')->group(function (): void {
     });
 
     // --- Invitations (public, token is the credential) ---------------------------
+    // --- Payment provider webhooks (authenticated by signature) -------------------
+    Route::post('webhooks/payments/{provider}', PaymentWebhookController::class)
+        ->where('provider', '[a-z0-9_]{2,32}')->withoutMiddleware('throttle:api')->middleware('throttle:payment-webhooks')->name('webhooks.payments');
+
     Route::prefix('invitations')->name('invitations.')->middleware('throttle:invitations')->group(function (): void {
         Route::post('preview', [InvitationController::class, 'preview'])->name('preview');
         Route::post('register', [InvitationController::class, 'register'])->name('register');
@@ -153,6 +171,26 @@ Route::prefix('v1')->middleware('throttle:api')->group(function (): void {
             Route::post('events/{event}/members', [EventMemberController::class, 'store'])->name('events.members.store');
             Route::patch('events/{event}/members/{eventMember}', [EventMemberController::class, 'update'])->name('events.members.update');
             Route::delete('events/{event}/members/{eventMember}', [EventMemberController::class, 'destroy'])->name('events.members.destroy');
+
+            // Cashless: wallets, sales, refunds, finance ({eventWallet}: the global {wallet} binding is visitor-only)
+            Route::get('events/{event}/wallets', [EventWalletController::class, 'index'])->name('events.wallets.index');
+            Route::post('events/{event}/wallets/lookup', [EventWalletController::class, 'lookup'])->name('events.wallets.lookup');
+            Route::get('events/{event}/wallets/{eventWallet}', [EventWalletController::class, 'show'])->whereUuid('eventWallet')->name('events.wallets.show');
+            Route::get('events/{event}/wallets/{eventWallet}/transactions', [EventWalletController::class, 'transactions'])->whereUuid('eventWallet')->name('events.wallets.transactions');
+            Route::post('events/{event}/wallets/{eventWallet}/block', [EventWalletController::class, 'block'])->whereUuid('eventWallet')->name('events.wallets.block');
+            Route::post('events/{event}/wallets/{eventWallet}/unblock', [EventWalletController::class, 'unblock'])->whereUuid('eventWallet')->name('events.wallets.unblock');
+            Route::post('events/{event}/wallets/{eventWallet}/topups', [EventWalletController::class, 'topup'])->whereUuid('eventWallet')->name('events.wallets.topups.store');
+            Route::post('events/{event}/wallets/{eventWallet}/refunds', [RefundController::class, 'wallet'])->whereUuid('eventWallet')->name('events.wallets.refunds.store');
+            Route::get('events/{event}/purchases', [PurchaseController::class, 'index'])->name('events.purchases.index');
+            Route::post('events/{event}/purchases', [PurchaseController::class, 'store'])->name('events.purchases.store');
+            Route::get('events/{event}/purchases/{purchase}', [PurchaseController::class, 'show'])->whereUuid('purchase')->name('events.purchases.show');
+            Route::post('events/{event}/purchases/{purchase}/refunds', [RefundController::class, 'purchase'])->whereUuid('purchase')->name('events.purchases.refunds.store');
+            Route::get('events/{event}/refunds', [RefundController::class, 'index'])->name('events.refunds.index');
+            Route::get('events/{event}/finance/report', [FinanceController::class, 'report'])->name('events.finance.report');
+
+            Route::get('finance/reconciliations', [FinanceController::class, 'reconciliations'])->name('finance.reconciliations.index');
+            Route::post('finance/reconciliations', [FinanceController::class, 'reconcile'])->name('finance.reconciliations.store');
+            Route::get('finance/reconciliations/{reconciliation}', [FinanceController::class, 'reconciliation'])->whereUuid('reconciliation')->name('finance.reconciliations.show');
         });
 
         // --- Platform Admin boundary ----------------------------------------------

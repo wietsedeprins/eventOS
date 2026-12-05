@@ -28,7 +28,7 @@
 | Device | `/api/v1/device` | POS App (direct online), Local Server | Device access token + per-request ES256-signatuur | `device.<domein>` |
 | Sync | `/api/v1/sync` | Local Server (mTLS), POS App (signatuur) | mTLS-clientcertificaat of device-signatuur | `device.<domein>` |
 | Integrations | `/api/v1/integrations` | Tenant back-ends | API-key met scopes | `api.<domein>` |
-| Inbound webhooks | `/webhooks/{provider}` | PSP's, ticketing | Provider-signatuur + IP-checks waar mogelijk | `hooks.<domein>` |
+| Inbound webhooks | `/api/v1/webhooks/payments/{provider}` (Sprint 4) | PSP's | Provider-signatuur (sandbox: HMAC-SHA256 + tijdstempel); geen token | `api.<domein>` (later `hooks.<domein>`) |
 | Local (LAN) | `/local/v1` | POS App op site | mTLS met site-CA (uitgegeven bij event-provisioning) | Local Server |
 
 Elke grens heeft eigen **route-bestanden, middleware-stack, rate limits en OpenAPI-spec**. Een controller hoort bij precies één grens. De backend-module `Http/` bevat submappen per grens (`Http/Organizer`, `Http/Device`, …).
@@ -85,6 +85,40 @@ Elke grens heeft eigen **route-bestanden, middleware-stack, rate limits en OpenA
 
 🔁 = financieel of niet-idempotent van nature → **`Idempotency-Key` verplicht**.
 
+### 2.2 Gebouwd in Sprint 4 (cashless wallet en payment engine)
+
+Alle bedragen zijn **integer eurocenten**. 🔁 = header `Idempotency-Key` (16–64 tekens `[A-Za-z0-9_-]`) verplicht; zelfde sleutel → zelfde resultaat (`200` in plaats van `201`), zelfde sleutel met andere inhoud → `422 idempotency_key_reused`.
+
+**Visitor** (`{wallet}` resolvet enkel wallets van de ingelogde bezoeker)
+
+| Methode en pad | Wat |
+|---|---|
+| `POST /visitor/wallets/{wallet}/topups` 🔁 | Start online opwaardering: maakt topup + `payment_intent`, geeft `payment.checkout_url` terug. Saldo verandert pas na bevestiging door de provider. |
+| `GET /visitor/wallets/{wallet}/topups/{topup}` | Status; vraagt de provider zolang de betaling open is (`pending` → `succeeded`/`failed`/`cancelled`/`expired`). |
+| `GET /visitor/wallets/{wallet}/transactions` | Uit het subgrootboek: `available_change`, `reserved_change`, `available_after`, `reverses`. |
+| `GET`/`POST /visitor/wallets/{wallet}/refunds` 🔁 | Online betaald tegoed terugvragen (zonder `amount` = alles). |
+| `GET`/`POST /visitor/wallets/{wallet}/reservations` 🔁 · `POST …/reservations/{id}/release` | Offline budget reserveren en vrijgeven. |
+
+**Organizer** (onder `/organizations/{organization}/events/{event}`; rechten tussen haakjes)
+
+| Methode en pad | Wat |
+|---|---|
+| `GET wallets` · `GET wallets/{wallet}` · `GET wallets/{wallet}/transactions` | Wallets van het event (`event.wallets.view`) |
+| `POST wallets/lookup` | Wallet opzoeken met de roterende QR-code (kassa) |
+| `POST wallets/{wallet}/block` · `…/unblock` | Blokkeren met reden / deblokkeren (`event.wallets.manage`) |
+| `POST wallets/{wallet}/topups` 🔁 | Kassa-opwaardering `pos_cash` of `pos_card` (`event.wallets.topup`) |
+| `POST wallets/{wallet}/refunds` 🔁 | Tegoed terugbetalen via de provider (`event.refunds.create`) |
+| `GET`/`POST purchases` 🔁 · `GET purchases/{purchase}` | Aankopen registreren met `wallet` (uuid) of `qr`; lijnen met `quantity`, `unit_price` (incl. btw), `vat_rate` (0/6/12/21), `deposit` (`event.sales.create`) |
+| `POST purchases/{purchase}/refunds` 🔁 | Aankoop volledig (geen `amount`) of gedeeltelijk terugstorten op de wallet (`event.refunds.create`) |
+| `GET refunds` | Alle refunds van het event |
+| `GET finance/report` | Financieel rapport uit het grootboek (`event.finance.view`) |
+
+Op organisatieniveau: `GET`/`POST /organizations/{organization}/finance/reconciliations` en `GET …/{id}` (`finance.view`).
+
+**Webhooks**: `POST /api/v1/webhooks/payments/{provider}`. `200` = verwerkt, dubbel (`duplicate`) of genegeerd; `400` = ongeldige handtekening; `500` = verwerking mislukt (provider probeert opnieuw).
+
+**Foutcodes (409 tenzij anders vermeld)**: `insufficient_funds`, `wallet_not_active`, `event_not_open`, `refund_exceeds_online_payments`, `already_reversed`, `nothing_to_refund`, `payment_provider_unavailable` (503), `refund_exceeds_purchase` (422), `reservation_limit` (422), `idempotency_key_reused` (422).
+
 ## 3. Versiebeheer
 
 - Major-versie in de URL: `/api/v1`. Een nieuwe major (`/v2`) alleen bij breaking changes; `v1` blijft minimaal **12 maanden** ondersteund na release van `v2`.
@@ -109,6 +143,8 @@ Doel: een request dat herhaald wordt (netwerkfout, retry, dubbele tik) heeft exa
    | Zelfde key, andere hash | `422` (`code: idempotency_key_reused`) |
 4. Opslag in MariaDB (`idempotency_keys`) **in dezelfde transactie** als de financiële mutatie; Redis alleen als snelle voorcontrole.
 5. Bewaartermijn: 72 uur voor gewone requests. Voor offline transacties is de `tx_uuid` permanent uniek (`UNIQUE` op `offline_transactions.tx_uuid` en `orders.uuid`) – deduplicatie is daar dus onbeperkt in de tijd.
+> **Sprint 4-implementatie:** de sleutel wordt per domeinobject bewaard (unieke index op `topups`, `purchases`, `refunds`, `wallet_reservations`) en gecontroleerd onder de rijlock van de wallet, in dezelfde transactie als de boeking. Een gelijktijdige herhaling wacht op de lock en krijgt daarna het bestaande resultaat (geen `409 idempotency_in_progress`). Een generieke `idempotency_keys`-tabel met opgeslagen responses volgt wanneer meer endpoints dit nodig hebben.
+
 6. Daarnaast hebben financiële domeinobjecten een **natuurlijke unieke sleutel** (bv. `payment_intents.external_id`, `journal_entries(source_type, source_uuid)`) als tweede verdedigingslinie.
 
 ## 5. Authenticatie en autorisatie

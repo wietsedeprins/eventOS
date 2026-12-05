@@ -9,7 +9,7 @@ use EventOS\Modules\Events\Models\Event;
 use EventOS\Modules\Identity\Models\Visitor;
 use EventOS\Modules\Wallet\Models\VisitorTenantConsent;
 use EventOS\Modules\Wallet\Models\Wallet;
-use EventOS\Modules\Wallet\Models\WalletBalance;
+use EventOS\Modules\Wallet\Models\WalletAccount;
 use EventOS\Shared\Tenancy\TenantContext;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
@@ -49,7 +49,9 @@ final class SelectEventWallet
                     'visitor_id' => $visitor->id,
                     'currency' => $event->currency,
                 ]);
-                WalletBalance::query()->create(['wallet_id' => $wallet->id, 'updated_at' => now()]);
+                foreach ([WalletAccount::AVAILABLE, WalletAccount::OFFLINE_RESERVED] as $type) {
+                    WalletAccount::query()->create(['wallet_id' => $wallet->id, 'type' => $type, 'updated_at' => now()]);
+                }
 
                 return $wallet;
             });

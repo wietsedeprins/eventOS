@@ -2,7 +2,7 @@
 
 Multi-tenant SaaS-platform voor festivals, sportclubs, verenigingen en evenementen: cashless wallets, POS, native apps en offline betalingen.
 
-> **Status: Sprint 3 – bezoekersapp.** Backend (Laravel 13, multi-tenant, met ledger en wallets), Organizer Portal en Platform Admin (Vue 3, TypeScript, Tailwind CSS) en de native bezoekersapp voor iOS en Android (Flutter), met een werkende demo-organisatie en demobezoeker.
+> **Status: Sprint 4 – cashless wallet en payment engine.** Backend (Laravel 13, multi-tenant) met dubbel boekhouden, wallets, aankopen, refunds, walletblokkering, offline budgetten, financiële rapporten en reconciliatie, en een verwisselbare betaalprovider (sandbox met ondertekende webhooks). Organizer Portal en Platform Admin (Vue 3, TypeScript, Tailwind CSS) en de native bezoekersapp voor iOS en Android (Flutter), met een werkende demo-organisatie en demobezoeker.
 
 ## Snel starten
 

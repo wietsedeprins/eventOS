@@ -15,7 +15,7 @@ final class WalletResource extends JsonResource
 {
     public function toArray(Request $request): array
     {
-        $balance = $this->balance;
+        $balance = $this->balances();
         $qr = $this->relationLoaded('activeQrMedium') ? $this->getRelation('activeQrMedium') : null;
 
         return [
@@ -23,10 +23,10 @@ final class WalletResource extends JsonResource
             'currency' => $this->currency,
             'status' => $this->status->value,
             'balance' => [
-                'available' => $balance->balance ?? 0,
-                'reserved_offline' => $balance->pending_offline ?? 0,
-                'version' => $balance->version ?? 0,
-                'as_of' => ($balance?->updated_at ?? $this->created_at)->toIso8601ZuluString(),
+                'available' => $balance['available'],
+                'reserved_offline' => $balance['reserved_offline'],
+                'version' => $balance['version'],
+                'as_of' => $balance['as_of']->toIso8601ZuluString(),
             ],
             'snapshot' => app(WalletSnapshot::class)->for($this->resource),
             'event' => PublicEventResource::make($this->event),

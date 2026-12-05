@@ -7,6 +7,7 @@ namespace EventOS\Modules\Ledger;
 use DateTimeInterface;
 use EventOS\Modules\Events\Models\Event;
 use EventOS\Modules\Ledger\Enums\AccountCode;
+use EventOS\Modules\Ledger\Models\JournalEntry;
 use EventOS\Modules\Wallet\Models\Wallet;
 
 /** A balanced set of postings for one business event, handed to LedgerService::post(). */
@@ -23,6 +24,22 @@ final class JournalEntryDraft
         public readonly ?string $description = null,
         public readonly ?DateTimeInterface $occurredAt = null,
     ) {}
+
+    /** The entry this one corrects (tegenboeking). Set by LedgerService::reverse(). */
+    public ?JournalEntry $reverses = null;
+
+    /** Who caused the entry: user | visitor | system | provider. */
+    public ?string $actorType = null;
+
+    public ?string $actorUuid = null;
+
+    public function by(string $type, ?string $uuid = null): self
+    {
+        $this->actorType = $type;
+        $this->actorUuid = $uuid;
+
+        return $this;
+    }
 
     public function debit(AccountCode $code, int $amount, ?Wallet $wallet = null): self
     {

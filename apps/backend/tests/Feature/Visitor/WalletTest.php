@@ -136,7 +136,7 @@ class WalletTest extends TestCase
         $this->assertDatabaseCount('visitor_tenant_consents', 2);
     }
 
-    public function test_a_topup_can_be_prepared_idempotently_without_touching_the_balance(): void
+    public function test_a_topup_starts_one_payment_idempotently_without_touching_the_balance(): void
     {
         $event = $this->event($this->organization(), [], EventStatus::Published);
         $token = $this->visitorSession()['auth']['access_token'];
@@ -145,8 +145,13 @@ class WalletTest extends TestCase
         $url = self::API.'/visitor/wallets/'.$wallet.'/topups';
 
         $first = $this->asVisitor($token, 'POST', $url, ['amount' => 2500], $key)->assertCreated()
-            ->assertJsonPath('data.status', 'prepared')->assertJsonPath('data.amount', 2500)->json('data.id');
-        $this->asVisitor($token, 'POST', $url, ['amount' => 2500], $key)->assertOk()->assertJsonPath('data.id', $first);
+            ->assertJsonPath('data.status', 'pending')->assertJsonPath('data.amount', 2500)
+            ->assertJsonPath('data.payment.provider', 'sandbox')->assertJsonPath('data.payment.status', 'pending')->json();
+        $this->assertStringContainsString('/sandbox/checkout/sbx_pay_', $first['data']['payment']['checkout_url']);
+        $this->asVisitor($token, 'POST', $url, ['amount' => 2500], $key)->assertOk()->assertJsonPath('data.id', $first['data']['id'])
+            ->assertJsonPath('data.payment.id', $first['data']['payment']['id'])
+            ->assertJsonPath('data.payment.checkout_url', $first['data']['payment']['checkout_url']);
+        $this->assertDatabaseCount('payment_intents', 1);
         $this->asVisitor($token, 'POST', $url, ['amount' => 9000], $key)->assertUnprocessable()->assertJsonPath('code', 'idempotency_key_reused');
 
         $this->asVisitor($token, 'POST', $url, ['amount' => 2500])->assertUnprocessable()->assertJsonValidationErrors('idempotency_key');
