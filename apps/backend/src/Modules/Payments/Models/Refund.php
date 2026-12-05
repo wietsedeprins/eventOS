@@ -6,7 +6,7 @@ namespace EventOS\Modules\Payments\Models;
 
 use EventOS\Modules\Payments\Enums\RefundStatus;
 use EventOS\Modules\Payments\Enums\RefundType;
-use EventOS\Modules\Wallet\Models\Purchase;
+use EventOS\Modules\Pos\Models\Sale;
 use EventOS\Modules\Wallet\Models\Wallet;
 use EventOS\Shared\Models\HasPublicUuid;
 use EventOS\Shared\Tenancy\BelongsToOrganization;
@@ -21,7 +21,8 @@ use Illuminate\Support\Carbon;
  * @property int $organization_id
  * @property int $wallet_id
  * @property RefundType $type
- * @property int|null $purchase_id
+ * @property int|null $sale_id
+ * @property list<array{line: int, quantity: int, amount: int}>|null $items
  * @property int|null $payment_intent_id
  * @property string $request_uuid
  * @property int $amount
@@ -40,7 +41,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon $created_at
  * @property-read Wallet $wallet
  * @property-read PaymentIntent|null $paymentIntent
- * @property-read Purchase|null $purchase
+ * @property-read Sale|null $sale
  */
 class Refund extends Model
 {
@@ -54,6 +55,7 @@ class Refund extends Model
             'type' => RefundType::class,
             'status' => RefundStatus::class,
             'amount' => 'integer',
+            'items' => 'array',
             'completed_at' => 'datetime',
         ];
     }
@@ -70,9 +72,9 @@ class Refund extends Model
         return $this->belongsTo(PaymentIntent::class)->withoutGlobalScope(TenantScope::class);
     }
 
-    /** @return BelongsTo<Purchase, $this> */
-    public function purchase(): BelongsTo
+    /** @return BelongsTo<Sale, $this> */
+    public function sale(): BelongsTo
     {
-        return $this->belongsTo(Purchase::class)->withoutGlobalScope(TenantScope::class);
+        return $this->belongsTo(Sale::class)->withoutGlobalScope(TenantScope::class);
     }
 }

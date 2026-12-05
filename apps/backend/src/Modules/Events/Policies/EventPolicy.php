@@ -81,4 +81,29 @@ final class EventPolicy
     {
         return $this->access->allows($user, $event, Permissions::EVENT_FINANCE_VIEW);
     }
+
+    public function viewCatalog(User $user, Event $event): bool
+    {
+        return $this->access->allows($user, $event, Permissions::EVENT_CATALOG_VIEW);
+    }
+
+    public function manageCatalog(User $user, Event $event): bool
+    {
+        return $this->access->allows($user, $event, Permissions::EVENT_CATALOG_MANAGE);
+    }
+
+    public function managePos(User $user, Event $event): bool
+    {
+        return $this->access->allows($user, $event, Permissions::EVENT_POS_MANAGE);
+    }
+
+    public function viewSales(User $user, Event $event): bool
+    {
+        return $this->access->allows($user, $event, Permissions::EVENT_SALES_VIEW);
+    }
+
+    public function voidSales(User $user, Event $event): bool
+    {
+        return $this->access->allows($user, $event, Permissions::EVENT_SALES_VOID);
+    }
 }

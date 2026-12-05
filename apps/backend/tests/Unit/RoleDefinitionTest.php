@@ -41,7 +41,7 @@ class RoleDefinitionTest extends TestCase
     public function test_staff_has_the_minimum_permissions(): void
     {
         $this->assertSame([Permissions::ORGANIZATION_VIEW], SystemRoles::all()[SystemRoles::STAFF]['permissions']);
-        // Event staff work the cash register: sell and top up, but never refund, block or see finance.
-        $this->assertSame([Permissions::EVENT_VIEW, Permissions::EVENT_SALES_CREATE, Permissions::EVENT_WALLETS_TOPUP], SystemRoles::all()[SystemRoles::EVENT_STAFF]['permissions']);
+        // Event staff work the cash register: sell on their terminals, void their own recent sale and top up, but never refund, block or see finance.
+        $this->assertSame([Permissions::EVENT_VIEW, Permissions::EVENT_CATALOG_VIEW, Permissions::EVENT_SALES_CREATE, Permissions::EVENT_SALES_VOID, Permissions::EVENT_WALLETS_TOPUP], SystemRoles::all()[SystemRoles::EVENT_STAFF]['permissions']);
     }
 }

@@ -57,4 +57,12 @@ return [
         'max_amount' => (int) env('EVENTOS_RESERVATION_MAX', 5000),
         'ttl_hours' => (int) env('EVENTOS_RESERVATION_TTL_HOURS', 24),
     ],
+
+    /*
+     | Point of sale: how long a cashier may void their own sale (event.sales.void).
+     | After that a refund by someone with event.refunds.create is needed.
+     */
+    'pos' => [
+        'void_window_minutes' => (int) env('EVENTOS_POS_VOID_WINDOW_MINUTES', 10),
+    ],
 ];

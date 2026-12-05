@@ -6,7 +6,7 @@ use EventOS\Modules\Ledger\Models\JournalEntry;
 use EventOS\Modules\Payments\Models\PaymentIntent;
 use EventOS\Modules\Payments\Models\Refund;
 use EventOS\Modules\Payments\PaymentProviderManager;
-use EventOS\Modules\Wallet\Models\Purchase;
+use EventOS\Modules\Pos\Models\Sale;
 use Illuminate\Support\Facades\Artisan;
 use Tests\Concerns\InteractsWithPayments;
 use Tests\Support\FlakyPaymentProvider;
@@ -22,25 +22,20 @@ class RefundTest extends TestCase
         $this->setUpCashless();
     }
 
-    private function buy(array $lines): string
-    {
-        return $this->asUser($this->member($this->org), 'POST', $this->eventUrl('purchases'), ['wallet' => $this->wallet->uuid, 'lines' => $lines], self::key())
-            ->assertCreated()->json('data.id');
-    }
-
-    public function test_a_full_purchase_refund_is_a_counter_entry(): void
+    public function test_a_full_sale_refund_is_a_counter_entry(): void
     {
         $this->topUpOnline(5000);
-        $purchase = $this->buy([['description' => 'Burger', 'quantity' => 2, 'unit_price' => 900, 'vat_rate' => '12', 'deposit' => 50]]);
+        $purchase = $this->buy([$this->line(900, 2, '12', 50, 'Burger')]);
         $this->assertSame(3100, $this->available());
         $admin = $this->member($this->org);
         $key = self::key();
 
-        $this->asUser($admin, 'POST', $this->eventUrl('purchases/'.$purchase.'/refunds'), ['reason' => 'Verkeerd besteld'], $key)
-            ->assertCreated()->assertJsonPath('data.type', 'purchase')->assertJsonPath('data.status', 'succeeded')->assertJsonPath('data.amount', 1900);
-        $this->asUser($admin, 'POST', $this->eventUrl('purchases/'.$purchase.'/refunds'), ['reason' => 'Verkeerd besteld'], $key)->assertOk();
-        $this->asUser($admin, 'POST', $this->eventUrl('purchases/'.$purchase.'/refunds'), [], self::key())
-            ->assertUnprocessable()->assertJsonPath('code', 'refund_exceeds_purchase');
+        $this->asUser($admin, 'POST', $this->eventUrl('sales/'.$purchase.'/refunds'), ['reason' => 'Verkeerd besteld'], $key)
+            ->assertCreated()->assertJsonPath('data.refund.type', 'sale')->assertJsonPath('data.refund.status', 'succeeded')->assertJsonPath('data.refund.amount', 1900)
+            ->assertJsonPath('data.sale.status', 'refunded')->assertJsonPath('data.sale.items.0.refunded_quantity', 2);
+        $this->asUser($admin, 'POST', $this->eventUrl('sales/'.$purchase.'/refunds'), ['reason' => 'Verkeerd besteld'], $key)->assertOk();
+        $this->asUser($admin, 'POST', $this->eventUrl('sales/'.$purchase.'/refunds'), [], self::key())
+            ->assertStatus(409)->assertJsonPath('code', 'sale_already_refunded');
 
         $this->assertSame(5000, $this->available());
         $sale = JournalEntry::acrossTenants()->where('type', 'sale')->sole();
@@ -48,31 +43,36 @@ class RefundTest extends TestCase
         $this->assertSame($sale->id, $reversal->reverses_entry_id);
         $this->assertSame('user', $reversal->actor_type);
         $this->assertEquals(['2200' => 0, '2400' => 0, '4000' => 0], array_intersect_key($this->balances(), ['4000' => 1, '2400' => 1, '2200' => 1]));
-        $this->assertSame('refunded', Purchase::acrossTenants()->sole()->status);
+        $this->assertSame('refunded', Sale::acrossTenants()->sole()->status->value);
         $this->assertSame(0, $this->reconcile()->discrepancy_count);
 
         // The original entry is untouched (immutable ledger).
         $this->assertSame($sale->hash, JournalEntry::acrossTenants()->whereKey($sale->id)->value('hash'));
     }
 
-    public function test_partial_refunds_are_proportional_and_never_leave_a_cent_behind(): void
+    public function test_refunds_per_line_never_leave_a_cent_behind(): void
     {
         $this->topUpOnline(5000);
-        $purchase = $this->buy([
-            ['description' => 'Cocktail', 'quantity' => 1, 'unit_price' => 1000, 'vat_rate' => '21', 'deposit' => 200],
-            ['description' => 'Frisdrank', 'quantity' => 1, 'unit_price' => 333, 'vat_rate' => '6'],
+        $sale = $this->buy([
+            $this->line(1000, 3, '21', 200, 'Cocktail'),   // 3600, btw 3000 × 21/121 = 520,66 → 521
+            $this->line(333, 1, '6', 0, 'Frisdrank'),      // 333, btw 18,85 → 19
         ]);
         $admin = $this->member($this->org);
-        $url = $this->eventUrl('purchases/'.$purchase.'/refunds');
+        $url = $this->eventUrl('sales/'.$sale.'/refunds');
 
-        $this->asUser($admin, 'POST', $url, ['amount' => 500], self::key())->assertCreated();
-        $this->asUser($admin, 'POST', $url, ['amount' => 333], self::key())->assertCreated();
-        $this->asUser($admin, 'POST', $url, ['amount' => 1000], self::key())->assertUnprocessable();
-        $this->asUser($admin, 'POST', $url, [], self::key())->assertCreated()->assertJsonPath('data.amount', 700); // the rest
+        // One cocktail: 1000 + 200 statiegeld, btw of one unit 173,55 → 174.
+        $this->asUser($admin, 'POST', $url, ['items' => [['line' => 1, 'quantity' => 1]]], self::key())
+            ->assertCreated()->assertJsonPath('data.refund.amount', 1200)->assertJsonPath('data.sale.status', 'partially_refunded');
+        $this->assertSame(521 + 19 - 174, $this->balances()['2400']);
+        $this->asUser($admin, 'POST', $url, ['items' => [['line' => 2, 'quantity' => 1]]], self::key())->assertCreated()->assertJsonPath('data.refund.amount', 333);
+        $this->asUser($admin, 'POST', $url, ['items' => [['line' => 1, 'quantity' => 5]]], self::key())->assertUnprocessable()->assertJsonPath('code', 'refund_exceeds_line');
+        $this->asUser($admin, 'POST', $url, ['items' => [['line' => 9, 'quantity' => 1]]], self::key())->assertUnprocessable()->assertJsonPath('code', 'unknown_line');
+        $this->asUser($admin, 'POST', $url, [], self::key())->assertCreated()->assertJsonPath('data.refund.amount', 2400)  // the rest
+            ->assertJsonPath('data.sale.status', 'refunded')->assertJsonPath('data.sale.refunded_amount', 3933);
 
         $this->assertSame(5000, $this->available());
         $this->assertEquals(['2200' => 0, '2400' => 0, '4000' => 0], array_intersect_key($this->balances(), ['4000' => 1, '2400' => 1, '2200' => 1]));
-        $this->assertSame(1533, Purchase::acrossTenants()->sole()->refunded_amount);
+        $this->assertSame(3933, Sale::acrossTenants()->sole()->refunded_amount);
         $this->assertSame(0, $this->reconcile()->discrepancy_count);
     }
 

@@ -56,6 +56,10 @@ final class ProblemDetails
             $extra['errors'] = $e->errors();
         }
 
+        if ($e instanceof DomainRuleViolation) {
+            $extra += $e->context;
+        }
+
         if ($e instanceof HttpExceptionInterface) {
             $headers = $e->getHeaders();
         }

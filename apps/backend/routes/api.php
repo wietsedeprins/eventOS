@@ -19,6 +19,8 @@ use EventOS\Modules\Audit\Http\Controllers\AuditLogController;
 use EventOS\Modules\Billing\Http\Controllers\Admin\AdminPlanController;
 use EventOS\Modules\Billing\Http\Controllers\Admin\AdminSubscriptionController;
 use EventOS\Modules\Billing\Http\Controllers\SubscriptionController;
+use EventOS\Modules\Catalog\Http\Controllers\ProductCategoryController;
+use EventOS\Modules\Catalog\Http\Controllers\ProductController;
 use EventOS\Modules\Events\Http\Controllers\Admin\AdminEventController;
 use EventOS\Modules\Events\Http\Controllers\EventController;
 use EventOS\Modules\Events\Http\Controllers\EventMemberController;
@@ -37,6 +39,10 @@ use EventOS\Modules\Payments\Http\Controllers\VisitorRefundController;
 use EventOS\Modules\Platform\Http\Controllers\Admin\AdminSettingsController;
 use EventOS\Modules\Platform\Http\Controllers\Admin\AdminStatsController;
 use EventOS\Modules\Platform\Http\Controllers\PlatformInfoController;
+use EventOS\Modules\Pos\Http\Controllers\PointOfSaleController;
+use EventOS\Modules\Pos\Http\Controllers\PosController;
+use EventOS\Modules\Pos\Http\Controllers\SaleController;
+use EventOS\Modules\Pos\Http\Controllers\TerminalAssignmentController;
 use EventOS\Modules\Tenancy\Http\Controllers\Admin\AdminOrganizationController;
 use EventOS\Modules\Tenancy\Http\Controllers\BrandingController;
 use EventOS\Modules\Tenancy\Http\Controllers\DashboardController;
@@ -45,7 +51,6 @@ use EventOS\Modules\Tenancy\Http\Controllers\MemberController;
 use EventOS\Modules\Tenancy\Http\Controllers\OrganizationController;
 use EventOS\Modules\Tenancy\Http\Controllers\RoleController;
 use EventOS\Modules\Wallet\Http\Controllers\Organizer\EventWalletController;
-use EventOS\Modules\Wallet\Http\Controllers\Organizer\PurchaseController;
 use EventOS\Modules\Wallet\Http\Controllers\PublicKeyController;
 use EventOS\Modules\Wallet\Http\Controllers\ReservationController;
 use EventOS\Modules\Wallet\Http\Controllers\TopupController;
@@ -181,12 +186,52 @@ Route::prefix('v1')->middleware('throttle:api')->group(function (): void {
             Route::post('events/{event}/wallets/{eventWallet}/unblock', [EventWalletController::class, 'unblock'])->whereUuid('eventWallet')->name('events.wallets.unblock');
             Route::post('events/{event}/wallets/{eventWallet}/topups', [EventWalletController::class, 'topup'])->whereUuid('eventWallet')->name('events.wallets.topups.store');
             Route::post('events/{event}/wallets/{eventWallet}/refunds', [RefundController::class, 'wallet'])->whereUuid('eventWallet')->name('events.wallets.refunds.store');
-            Route::get('events/{event}/purchases', [PurchaseController::class, 'index'])->name('events.purchases.index');
-            Route::post('events/{event}/purchases', [PurchaseController::class, 'store'])->name('events.purchases.store');
-            Route::get('events/{event}/purchases/{purchase}', [PurchaseController::class, 'show'])->whereUuid('purchase')->name('events.purchases.show');
-            Route::post('events/{event}/purchases/{purchase}/refunds', [RefundController::class, 'purchase'])->whereUuid('purchase')->name('events.purchases.refunds.store');
             Route::get('events/{event}/refunds', [RefundController::class, 'index'])->name('events.refunds.index');
             Route::get('events/{event}/finance/report', [FinanceController::class, 'report'])->name('events.finance.report');
+
+            // Product catalog (event.catalog.view / event.catalog.manage)
+            Route::get('events/{event}/product-categories', [ProductCategoryController::class, 'index'])->name('events.product-categories.index');
+            Route::post('events/{event}/product-categories', [ProductCategoryController::class, 'store'])->name('events.product-categories.store');
+            Route::patch('events/{event}/product-categories/{category}', [ProductCategoryController::class, 'update'])->whereUuid('category')->name('events.product-categories.update');
+            Route::delete('events/{event}/product-categories/{category}', [ProductCategoryController::class, 'destroy'])->whereUuid('category')->name('events.product-categories.destroy');
+            Route::get('events/{event}/products', [ProductController::class, 'index'])->name('events.products.index');
+            Route::post('events/{event}/products', [ProductController::class, 'store'])->name('events.products.store');
+            Route::get('events/{event}/products/{product}', [ProductController::class, 'show'])->whereUuid('product')->name('events.products.show');
+            Route::patch('events/{event}/products/{product}', [ProductController::class, 'update'])->whereUuid('product')->name('events.products.update');
+            Route::post('events/{event}/products/{product}/activate', [ProductController::class, 'activate'])->whereUuid('product')->name('events.products.activate');
+            Route::post('events/{event}/products/{product}/deactivate', [ProductController::class, 'deactivate'])->whereUuid('product')->name('events.products.deactivate');
+            Route::get('events/{event}/products/{product}/prices', [ProductController::class, 'prices'])->whereUuid('product')->name('events.products.prices.index');
+            Route::post('events/{event}/products/{product}/prices', [ProductController::class, 'setPrice'])->whereUuid('product')->name('events.products.prices.store');
+            Route::delete('events/{event}/products/{product}/prices/points-of-sale/{pointOfSale}', [ProductController::class, 'removePriceOverride'])->whereUuid(['product', 'pointOfSale'])->name('events.products.prices.override.destroy');
+
+            // Points of sale, terminals and staff assignments (event.pos.manage)
+            Route::get('events/{event}/points-of-sale', [PointOfSaleController::class, 'index'])->name('events.points-of-sale.index');
+            Route::post('events/{event}/points-of-sale', [PointOfSaleController::class, 'store'])->name('events.points-of-sale.store');
+            Route::get('events/{event}/points-of-sale/{pointOfSale}', [PointOfSaleController::class, 'show'])->whereUuid('pointOfSale')->name('events.points-of-sale.show');
+            Route::patch('events/{event}/points-of-sale/{pointOfSale}', [PointOfSaleController::class, 'update'])->whereUuid('pointOfSale')->name('events.points-of-sale.update');
+            Route::get('events/{event}/points-of-sale/{pointOfSale}/products', [PointOfSaleController::class, 'products'])->whereUuid('pointOfSale')->name('events.points-of-sale.products.index');
+            Route::put('events/{event}/points-of-sale/{pointOfSale}/products', [PointOfSaleController::class, 'syncProducts'])->whereUuid('pointOfSale')->name('events.points-of-sale.products.sync');
+            Route::put('events/{event}/points-of-sale/{pointOfSale}/products/{product}', [PointOfSaleController::class, 'attachProduct'])->whereUuid(['pointOfSale', 'product'])->name('events.points-of-sale.products.attach');
+            Route::delete('events/{event}/points-of-sale/{pointOfSale}/products/{product}', [PointOfSaleController::class, 'detachProduct'])->whereUuid(['pointOfSale', 'product'])->name('events.points-of-sale.products.detach');
+            Route::get('events/{event}/points-of-sale/{pointOfSale}/terminals', [PointOfSaleController::class, 'terminals'])->whereUuid('pointOfSale')->name('events.points-of-sale.terminals.index');
+            Route::post('events/{event}/points-of-sale/{pointOfSale}/terminals', [PointOfSaleController::class, 'storeTerminal'])->whereUuid('pointOfSale')->name('events.points-of-sale.terminals.store');
+            Route::patch('events/{event}/terminals/{terminal}', [PointOfSaleController::class, 'updateTerminal'])->whereUuid('terminal')->name('events.terminals.update');
+            Route::get('events/{event}/terminal-assignments', [TerminalAssignmentController::class, 'index'])->name('events.terminal-assignments.index');
+            Route::post('events/{event}/terminal-assignments', [TerminalAssignmentController::class, 'store'])->name('events.terminal-assignments.store');
+            Route::delete('events/{event}/terminal-assignments/{assignment}', [TerminalAssignmentController::class, 'destroy'])->whereUuid('assignment')->name('events.terminal-assignments.destroy');
+
+            // Cash register (assigned staff; prices computed server-side)
+            Route::get('events/{event}/pos/terminals', [PosController::class, 'terminals'])->name('events.pos.terminals');
+            Route::get('events/{event}/pos/terminals/{terminal}/catalog', [PosController::class, 'catalog'])->whereUuid('terminal')->name('events.pos.catalog');
+            Route::post('events/{event}/pos/terminals/{terminal}/cart', [PosController::class, 'cart'])->whereUuid('terminal')->name('events.pos.cart');
+            Route::post('events/{event}/pos/terminals/{terminal}/sales', [PosController::class, 'checkout'])->whereUuid('terminal')->name('events.pos.sales.store');
+            Route::get('events/{event}/pos/terminals/{terminal}/sales', [PosController::class, 'sales'])->whereUuid('terminal')->name('events.pos.sales.index');
+
+            // Sales history, receipts, void and refund
+            Route::get('events/{event}/sales', [SaleController::class, 'index'])->name('events.sales.index');
+            Route::get('events/{event}/sales/{sale}', [SaleController::class, 'show'])->whereUuid('sale')->name('events.sales.show');
+            Route::post('events/{event}/sales/{sale}/void', [SaleController::class, 'void'])->whereUuid('sale')->name('events.sales.void');
+            Route::post('events/{event}/sales/{sale}/refunds', [SaleController::class, 'refund'])->whereUuid('sale')->name('events.sales.refunds.store');
 
             Route::get('finance/reconciliations', [FinanceController::class, 'reconciliations'])->name('finance.reconciliations.index');
             Route::post('finance/reconciliations', [FinanceController::class, 'reconcile'])->name('finance.reconciliations.store');

@@ -9,8 +9,8 @@ use EventOS\Modules\Ledger\Enums\AccountCode;
 use EventOS\Modules\Payments\Enums\PaymentIntentStatus;
 use EventOS\Modules\Payments\Models\PaymentIntent;
 use EventOS\Modules\Payments\Models\Refund;
+use EventOS\Modules\Pos\Models\Sale;
 use EventOS\Modules\Wallet\Enums\TopupStatus;
-use EventOS\Modules\Wallet\Models\Purchase;
 use EventOS\Modules\Wallet\Models\Topup;
 use EventOS\Modules\Wallet\Models\Wallet;
 use Illuminate\Support\Facades\DB;
@@ -32,20 +32,44 @@ final class FinanceReport
             ->groupBy('channel')->selectRaw('channel, COUNT(*) AS count, SUM(amount) AS amount')->get()
             ->mapWithKeys(fn ($r) => [$r->channel => ['count' => (int) $r->count, 'amount' => (int) $r->amount]]);
 
-        $purchases = Purchase::query()->where('event_id', $event->id)
-            ->selectRaw('COUNT(*) AS count, COALESCE(SUM(amount),0) AS gross, COALESCE(SUM(vat_amount),0) AS vat, COALESCE(SUM(deposit_amount),0) AS deposit, COALESCE(SUM(refunded_amount),0) AS refunded')
+        $sales = Sale::query()->where('event_id', $event->id)
+            ->selectRaw("COUNT(*) AS count, COALESCE(SUM(amount),0) AS gross, COALESCE(SUM(vat_amount),0) AS vat, COALESCE(SUM(deposit_amount),0) AS deposit, COALESCE(SUM(refunded_amount),0) AS refunded, COALESCE(SUM(CASE WHEN status = 'cancelled' THEN 1 ELSE 0 END),0) AS cancelled")
             ->first();
 
-        $vatByRate = [];
-        foreach (Purchase::query()->where('event_id', $event->id)->pluck('lines') as $lines) {
-            foreach ($lines as $line) {
-                $rate = (string) $line['vat_rate'];
-                $vatByRate[$rate] ??= ['rate' => $rate, 'gross' => 0, 'vat' => 0];
-                $vatByRate[$rate]['gross'] += $line['quantity'] * $line['unit_price'];
-                $vatByRate[$rate]['vat'] += $line['vat'];
-            }
-        }
-        ksort($vatByRate);
+        $vatByRate = DB::table('sale_items as i')
+            ->join('sales as s', 's.id', '=', 'i.sale_id')
+            ->where('s.organization_id', $event->organization_id)
+            ->where('s.event_id', $event->id)
+            ->groupBy('i.vat_rate')
+            ->orderByRaw('CAST(i.vat_rate AS UNSIGNED)')
+            ->selectRaw('i.vat_rate AS rate, SUM(i.quantity * i.unit_price) AS gross, SUM(i.vat_amount) AS vat')
+            ->get()
+            ->map(fn ($r) => ['rate' => (string) $r->rate, 'gross' => (int) $r->gross, 'vat' => (int) $r->vat])
+            ->values();
+
+        $byPointOfSale = DB::table('sales as s')
+            ->join('points_of_sale as p', 'p.id', '=', 's.point_of_sale_id')
+            ->where('s.organization_id', $event->organization_id)
+            ->where('s.event_id', $event->id)
+            ->groupBy('p.uuid', 'p.name', 'p.type')
+            ->orderBy('p.name')
+            ->selectRaw('p.uuid, p.name, p.type, COUNT(*) AS count, SUM(s.amount) AS gross, SUM(s.refunded_amount) AS refunded')
+            ->get()
+            ->map(fn ($r) => ['point_of_sale' => $r->uuid, 'name' => $r->name, 'type' => $r->type, 'count' => (int) $r->count, 'gross' => (int) $r->gross, 'refunded' => (int) $r->refunded, 'net' => (int) $r->gross - (int) $r->refunded])
+            ->values();
+
+        $topProducts = DB::table('sale_items as i')
+            ->join('sales as s', 's.id', '=', 'i.sale_id')
+            ->join('products as pr', 'pr.id', '=', 'i.product_id')
+            ->where('s.organization_id', $event->organization_id)
+            ->where('s.event_id', $event->id)
+            ->groupBy('pr.uuid', 'pr.name')
+            ->selectRaw('pr.uuid, pr.name, SUM(i.quantity - i.refunded_quantity) AS quantity, SUM((i.quantity - i.refunded_quantity) * i.unit_price) AS gross')
+            ->orderByDesc('quantity')
+            ->limit(10)
+            ->get()
+            ->map(fn ($r) => ['product' => $r->uuid, 'name' => $r->name, 'quantity' => (int) $r->quantity, 'gross' => (int) $r->gross])
+            ->values();
 
         $refunds = Refund::query()->whereIn('wallet_id', (clone $wallets)->select('id'))
             ->groupBy('type', 'status')->selectRaw('type, status, COUNT(*) AS count, SUM(amount) AS amount')->get()
@@ -75,13 +99,16 @@ final class FinanceReport
                 'online_payments' => $intents,
             ],
             'sales' => [
-                'count' => (int) $purchases?->getAttribute('count'),
-                'gross' => (int) $purchases?->getAttribute('gross'),
-                'vat' => (int) $purchases?->getAttribute('vat'),
-                'deposits' => (int) $purchases?->getAttribute('deposit'),
-                'refunded' => (int) $purchases?->getAttribute('refunded'),
+                'count' => (int) $sales?->getAttribute('count'),
+                'cancelled' => (int) $sales?->getAttribute('cancelled'),
+                'gross' => (int) $sales?->getAttribute('gross'),
+                'vat' => (int) $sales?->getAttribute('vat'),
+                'deposits' => (int) $sales?->getAttribute('deposit'),
+                'refunded' => (int) $sales?->getAttribute('refunded'),
                 'net_revenue' => $balances[AccountCode::Revenue->value] ?? 0,
-                'vat_by_rate' => array_values($vatByRate),
+                'vat_by_rate' => $vatByRate,
+                'by_point_of_sale' => $byPointOfSale,
+                'top_products' => $topProducts,
             ],
             'refunds' => $refunds,
             'ledger' => [

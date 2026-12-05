@@ -220,7 +220,15 @@ Alle fouten zijn `application/problem+json` met een stabiele `code`. Lijsten zij
 
 ### Cashless en betalingen (Sprint 4)
 
-Organisatorendpoints onder `/organizations/{org}/events/{event}`: `wallets` (lijst, detail, transacties, `lookup` met QR, `block`/`unblock`, kassa-`topups`, `refunds`), `purchases` (registreren, terugstorten), `refunds`, `finance/report`. Op organisatieniveau `finance/reconciliations`. Providerwebhooks: `POST /api/v1/webhooks/payments/{provider}`. Details, boekingen en regels: [docs/FINANCIAL-ARCHITECTURE.md §8](../../docs/FINANCIAL-ARCHITECTURE.md) en [docs/API.md §2.2](../../docs/API.md).
+Organisatorendpoints onder `/organizations/{org}/events/{event}`: `wallets` (lijst, detail, transacties, `lookup` met QR, `block`/`unblock`, kassa-`topups`, `refunds`), `refunds`, `finance/report`. Op organisatieniveau `finance/reconciliations`. Providerwebhooks: `POST /api/v1/webhooks/payments/{provider}`. Details, boekingen en regels: [docs/FINANCIAL-ARCHITECTURE.md §8](../../docs/FINANCIAL-ARCHITECTURE.md) en [docs/API.md §2.2](../../docs/API.md).
+
+### Productcatalogus en POS (Sprint 5)
+
+Modules `Catalog` (categorieën, producten, prijshistoriek met uitzondering per verkooppunt) en `Pos` (verkooppunten, terminals, kassatoewijzingen, winkelmandje, verkoop met walletbetaling, historiek, annulering en refund per regel). Elke verkoop is gekoppeld aan evenement, organisatie, terminal en journaalpost. Prijzen worden altijd door de server berekend; `expected_total` beschermt tegen een prijswijziging net voor het afrekenen (`409 price_changed`).
+
+- API-specificatie: [`docs/openapi/eventos-pos.yaml`](../../docs/openapi/eventos-pos.yaml) (OpenAPI 3.1) · uitleg en regels: [`docs/POS.md`](../../docs/POS.md)
+- Annuleervenster voor kassiers: `EVENTOS_POS_VOID_WINDOW_MINUTES` (standaard 10)
+- Demo: de festivaldemo heeft een Hoofdbar (3 terminals), VIP-bar en foodstand met catalogus; `medewerker@zomerklanken.test` is toegewezen aan de Hoofdbar.
 
 **Sandbox-betalingen.** Een opwaardering in de app geeft een `checkout_url` naar `/sandbox/checkout/{ref}` op deze backend: kies *Betalen*, *mislukken* of *annuleren*; de uitkomst komt binnen als ondertekende webhook, zoals bij een echte provider. Er wordt geen echt geld verrekend en er worden geen kaartgegevens gevraagd.
 

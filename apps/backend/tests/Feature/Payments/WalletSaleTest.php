@@ -5,13 +5,13 @@ namespace Tests\Feature\Payments;
 use EventOS\Modules\Events\Enums\EventStatus;
 use EventOS\Modules\Identity\Authorization\SystemRoles;
 use EventOS\Modules\Ledger\Models\LedgerPosting;
-use EventOS\Modules\Wallet\Actions\RecordPurchase;
-use EventOS\Modules\Wallet\Models\Purchase;
+use EventOS\Modules\Pos\Models\Sale;
+use EventOS\Modules\Pos\Support\SaleCalculator;
 use EventOS\Modules\Wallet\Qr\QrCode;
 use Tests\Concerns\InteractsWithPayments;
 use Tests\TestCase;
 
-class PurchaseTest extends TestCase
+class WalletSaleTest extends TestCase
 {
     use InteractsWithPayments;
 
@@ -21,17 +21,16 @@ class PurchaseTest extends TestCase
         $this->setUpCashless();
     }
 
-    public function test_a_purchase_books_revenue_vat_and_deposits_from_the_wallet(): void
+    public function test_a_sale_books_revenue_vat_and_deposits_from_the_wallet(): void
     {
         $this->topUpOnline(5000);
         $cashier = $this->member($this->org);
 
-        $response = $this->asUser($cashier, 'POST', $this->eventUrl('purchases'), [
+        $response = $this->asUser($cashier, 'POST', $this->salesUrl(), [
             'wallet' => $this->wallet->uuid,
-            'point_of_sale' => 'Bar 1',
-            'lines' => [
-                ['description' => 'Pils', 'quantity' => 3, 'unit_price' => 350, 'vat_rate' => '21', 'deposit' => 100],
-                ['description' => 'Water', 'quantity' => 1, 'unit_price' => 250, 'vat_rate' => '6'],
+            'items' => [
+                $this->line(350, 3, '21', 100, 'Pils'),
+                $this->line(250, 1, '6', 0, 'Water'),
             ],
         ], self::key())->assertCreated();
 
@@ -49,48 +48,48 @@ class PurchaseTest extends TestCase
 
     public function test_vat_is_rounded_half_to_even(): void
     {
-        $this->assertSame(2, RecordPurchase::roundHalfEven(5, 2));   // 2,5 → 2
-        $this->assertSame(4, RecordPurchase::roundHalfEven(7, 2));   // 3,5 → 4
-        $this->assertSame(0, RecordPurchase::roundHalfEven(1, 3));
+        $this->assertSame(2, SaleCalculator::roundHalfEven(5, 2));   // 2,5 → 2
+        $this->assertSame(4, SaleCalculator::roundHalfEven(7, 2));   // 3,5 → 4
+        $this->assertSame(0, SaleCalculator::roundHalfEven(1, 3));
         // 1,21 incl. 21% btw → btw 0,21; 1,00 incl. 6% → 0,0566 → 6 cent
-        $this->assertSame(21, RecordPurchase::compute([['description' => 'x', 'quantity' => 1, 'unit_price' => 121, 'vat_rate' => '21']])['vat']);
-        $this->assertSame(6, RecordPurchase::compute([['description' => 'x', 'quantity' => 1, 'unit_price' => 100, 'vat_rate' => '6']])['vat']);
+        $this->assertSame(21, SaleCalculator::compute([['description' => 'x', 'quantity' => 1, 'unit_price' => 121, 'vat_rate' => '21']])['vat']);
+        $this->assertSame(6, SaleCalculator::compute([['description' => 'x', 'quantity' => 1, 'unit_price' => 100, 'vat_rate' => '6']])['vat']);
     }
 
-    public function test_the_same_purchase_is_never_booked_twice(): void
+    public function test_the_same_sale_is_never_booked_twice(): void
     {
         $this->topUpOnline(5000);
         $cashier = $this->member($this->org);
         $key = self::key();
-        $body = ['wallet' => $this->wallet->uuid, 'lines' => [$this->sale(800)]];
+        $body = ['wallet' => $this->wallet->uuid, 'items' => [$this->sale(800)]];
 
-        $id = $this->asUser($cashier, 'POST', $this->eventUrl('purchases'), $body, $key)->assertCreated()->json('data.id');
-        $this->asUser($cashier, 'POST', $this->eventUrl('purchases'), $body, $key)->assertOk()->assertJsonPath('data.id', $id);
-        $this->asUser($cashier, 'POST', $this->eventUrl('purchases'), ['wallet' => $this->wallet->uuid, 'lines' => [$this->sale(900)]], $key)
+        $id = $this->asUser($cashier, 'POST', $this->salesUrl(), $body, $key)->assertCreated()->json('data.id');
+        $this->asUser($cashier, 'POST', $this->salesUrl(), $body, $key)->assertOk()->assertJsonPath('data.id', $id);
+        $this->asUser($cashier, 'POST', $this->salesUrl(), ['wallet' => $this->wallet->uuid, 'items' => [$this->sale(900)]], $key)
             ->assertUnprocessable()->assertJsonPath('code', 'idempotency_key_reused');
-        $this->asUser($cashier, 'POST', $this->eventUrl('purchases'), $body)->assertUnprocessable()->assertJsonValidationErrors('idempotency_key');
+        $this->asUser($cashier, 'POST', $this->salesUrl(), $body)->assertUnprocessable()->assertJsonValidationErrors('idempotency_key');
 
         $this->assertSame(4200, $this->available());
-        $this->assertSame(1, Purchase::acrossTenants()->count());
+        $this->assertSame(1, Sale::acrossTenants()->count());
         $this->assertSame(1, $this->entries('sale'));
     }
 
-    public function test_insufficient_balance_refuses_the_purchase_and_books_nothing(): void
+    public function test_insufficient_balance_refuses_the_sale_and_books_nothing(): void
     {
         $this->topUpOnline(1000);
         $cashier = $this->member($this->org);
 
-        $this->asUser($cashier, 'POST', $this->eventUrl('purchases'), ['wallet' => $this->wallet->uuid, 'lines' => [$this->sale(1001)]], self::key())
+        $this->asUser($cashier, 'POST', $this->salesUrl(), ['wallet' => $this->wallet->uuid, 'items' => [$this->sale(1001)]], self::key())
             ->assertStatus(409)->assertJsonPath('code', 'insufficient_funds');
 
         $this->assertSame(1000, $this->available());
         $this->assertSame(0, $this->entries('sale'));
-        $this->assertSame(0, Purchase::acrossTenants()->count());
+        $this->assertSame(0, Sale::acrossTenants()->count());
 
         // Exactly the balance is fine; then the wallet is empty.
-        $this->asUser($cashier, 'POST', $this->eventUrl('purchases'), ['wallet' => $this->wallet->uuid, 'lines' => [$this->sale(1000)]], self::key())->assertCreated();
+        $this->asUser($cashier, 'POST', $this->salesUrl(), ['wallet' => $this->wallet->uuid, 'items' => [$this->sale(1000)]], self::key())->assertCreated();
         $this->assertSame(0, $this->available());
-        $this->asUser($cashier, 'POST', $this->eventUrl('purchases'), ['wallet' => $this->wallet->uuid, 'lines' => [$this->sale(1)]], self::key())->assertStatus(409);
+        $this->asUser($cashier, 'POST', $this->salesUrl(), ['wallet' => $this->wallet->uuid, 'items' => [$this->sale(1)]], self::key())->assertStatus(409);
     }
 
     public function test_a_wallet_can_pay_with_its_rotating_qr_code(): void
@@ -102,8 +101,8 @@ class PurchaseTest extends TestCase
 
         $this->asUser($cashier, 'POST', $this->eventUrl('wallets/lookup'), ['qr' => $code])->assertOk()->assertJsonPath('data.id', $this->wallet->uuid)
             ->assertJsonPath('data.balance.available', 3000)->assertJsonMissingPath('data.visitor');
-        $this->asUser($cashier, 'POST', $this->eventUrl('purchases'), ['qr' => $code, 'lines' => [$this->sale(500)]], self::key())->assertCreated();
-        $this->asUser($cashier, 'POST', $this->eventUrl('purchases'), ['qr' => 'EOS1:garbage', 'lines' => [$this->sale(500)]], self::key())->assertUnprocessable();
+        $this->asUser($cashier, 'POST', $this->salesUrl(), ['qr' => $code, 'items' => [$this->sale(500)]], self::key())->assertCreated();
+        $this->asUser($cashier, 'POST', $this->salesUrl(), ['qr' => 'EOS1:garbage', 'items' => [$this->sale(500)]], self::key())->assertUnprocessable();
 
         $this->assertSame(2500, $this->available());
     }
@@ -133,17 +132,18 @@ class PurchaseTest extends TestCase
         $this->assign($this->liveEvent, $staff, SystemRoles::EVENT_STAFF);
         $outsider = $this->member($this->org, SystemRoles::STAFF); // not assigned to the event
 
-        $purchase = $this->asUser($staff, 'POST', $this->eventUrl('purchases'), ['wallet' => $this->wallet->uuid, 'lines' => [$this->sale(500)]], self::key())
+        $this->assignToTerminal($staff);
+        $purchase = $this->asUser($staff, 'POST', $this->salesUrl(), ['wallet' => $this->wallet->uuid, 'items' => [$this->sale(500)]], self::key())
             ->assertCreated()->json('data.id');
 
-        $this->asUser($staff, 'POST', $this->eventUrl('purchases/'.$purchase.'/refunds'), [], self::key())->assertForbidden();
+        $this->asUser($staff, 'POST', $this->eventUrl('sales/'.$purchase.'/refunds'), [], self::key())->assertForbidden();
         $this->asUser($staff, 'POST', $this->eventUrl('wallets/'.$this->wallet->uuid.'/block'), ['reason' => 'fraude'])->assertForbidden();
         $this->asUser($staff, 'POST', $this->eventUrl('wallets/'.$this->wallet->uuid.'/refunds'), [], self::key())->assertForbidden();
         $this->asUser($staff, 'GET', $this->eventUrl('finance/report'))->assertForbidden();
         $this->asUser($staff, 'GET', $this->eventUrl('wallets'))->assertForbidden();
         $this->asUser($staff, 'GET', $this->orgUrl($this->org, 'finance/reconciliations'))->assertForbidden();
 
-        $this->asUser($outsider, 'POST', $this->eventUrl('purchases'), ['wallet' => $this->wallet->uuid, 'lines' => [$this->sale(500)]], self::key())->assertForbidden();
+        $this->asUser($outsider, 'POST', $this->salesUrl(), ['wallet' => $this->wallet->uuid, 'items' => [$this->sale(500)]], self::key())->assertForbidden();
         $this->asUser($outsider, 'POST', $this->eventUrl('wallets/'.$this->wallet->uuid.'/topups'), ['amount' => 500, 'channel' => 'pos_cash'], self::key())->assertForbidden();
 
         $manager = $this->member($this->org, SystemRoles::STAFF);
@@ -161,28 +161,28 @@ class PurchaseTest extends TestCase
         $otherAdmin = $this->member($other);
         $otherEvent = $this->event($other, [], EventStatus::Live);
         $admin = $this->member($this->org);
-        $purchase = $this->asUser($admin, 'POST', $this->eventUrl('purchases'), ['wallet' => $this->wallet->uuid, 'lines' => [$this->sale(500)]], self::key())->json('data.id');
+        $purchase = $this->asUser($admin, 'POST', $this->salesUrl(), ['wallet' => $this->wallet->uuid, 'items' => [$this->sale(500)]], self::key())->json('data.id');
 
         // Through the other organization's own URL space: our wallet and purchase do not exist there.
         $theirs = fn (string $path) => $this->eventUrl($path, $otherEvent);
         $this->asUser($otherAdmin, 'GET', $theirs('wallets/'.$this->wallet->uuid))->assertNotFound();
-        $this->asUser($otherAdmin, 'POST', $theirs('purchases'), ['wallet' => $this->wallet->uuid, 'lines' => [$this->sale(100)]], self::key())->assertNotFound();
+        $this->asUser($otherAdmin, 'POST', $theirs('pos/terminals/'.$this->terminal()->uuid.'/sales'), ['wallet' => $this->wallet->uuid, 'items' => [$this->sale(100)]], self::key())->assertNotFound();
         $this->asUser($otherAdmin, 'POST', $theirs('wallets/'.$this->wallet->uuid.'/topups'), ['amount' => 500, 'channel' => 'pos_cash'], self::key())->assertNotFound();
-        $this->asUser($otherAdmin, 'POST', $theirs('purchases/'.$purchase.'/refunds'), [], self::key())->assertNotFound();
+        $this->asUser($otherAdmin, 'POST', $theirs('sales/'.$purchase.'/refunds'), [], self::key())->assertNotFound();
         $this->asUser($otherAdmin, 'POST', $theirs('wallets/'.$this->wallet->uuid.'/block'), ['reason' => 'overname'])->assertNotFound();
 
         // Through our URL space: not a member → 404 (existence is not revealed).
-        foreach (['wallets', 'purchases', 'refunds', 'finance/report', 'wallets/'.$this->wallet->uuid, 'wallets/'.$this->wallet->uuid.'/transactions'] as $path) {
+        foreach (['wallets', 'sales', 'pos/terminals', 'refunds', 'finance/report', 'wallets/'.$this->wallet->uuid, 'wallets/'.$this->wallet->uuid.'/transactions'] as $path) {
             $this->asUser($otherAdmin, 'GET', $this->eventUrl($path))->assertNotFound();
         }
-        $this->asUser($otherAdmin, 'POST', $this->eventUrl('purchases'), ['wallet' => $this->wallet->uuid, 'lines' => [$this->sale(100)]], self::key())->assertNotFound();
-        $this->asUser($otherAdmin, 'POST', $this->eventUrl('purchases/'.$purchase.'/refunds'), [], self::key())->assertNotFound();
+        $this->asUser($otherAdmin, 'POST', $this->salesUrl(), ['wallet' => $this->wallet->uuid, 'items' => [$this->sale(100)]], self::key())->assertNotFound();
+        $this->asUser($otherAdmin, 'POST', $this->eventUrl('sales/'.$purchase.'/refunds'), [], self::key())->assertNotFound();
         $this->asUser($otherAdmin, 'POST', $this->orgUrl($this->org, 'finance/reconciliations'))->assertNotFound();
 
         // A wallet of another event of the same organization is not found under this event.
         $secondEvent = $this->event($this->org, [], EventStatus::Live);
         $this->asUser($admin, 'GET', $this->eventUrl('wallets/'.$this->wallet->uuid, $secondEvent))->assertNotFound();
-        $this->asUser($admin, 'POST', $this->eventUrl('purchases', $secondEvent), ['wallet' => $this->wallet->uuid, 'lines' => [$this->sale(100)]], self::key())->assertNotFound();
+        $this->asUser($admin, 'POST', $this->eventUrl('pos/terminals/'.$this->terminal()->uuid.'/sales', $secondEvent), ['wallet' => $this->wallet->uuid, 'items' => [$this->sale(100)]], self::key())->assertNotFound();
 
         $this->assertSame(4500, $this->available());
         $this->assertSame(1, $this->entries('sale'));

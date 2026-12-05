@@ -49,6 +49,30 @@ final class EventAccess
         return $assignment?->role->grants($permission) ?? false;
     }
 
+    /**
+     * Would $user hold $permission on $event? Evaluates another member's rights (e.g. before
+     * assigning them to a terminal) from the database. Never use it to authorize the current
+     * request: that always goes through allows() and the membership bound in the TenantContext.
+     */
+    public function memberHolds(User $user, Event $event, string $permission): bool
+    {
+        $membership = Membership::query()->with('role')
+            ->where('organization_id', $event->organization_id)
+            ->where('user_id', $user->id)
+            ->first();
+
+        if ($membership === null || ! $membership->isActive()) {
+            return false;
+        }
+        if ($membership->hasPermission(Permissions::EVENTS_MANAGE_ALL)) {
+            return true;
+        }
+
+        $assignment = EventUser::query()->with('role')->where('event_id', $event->id)->where('user_id', $user->id)->first();
+
+        return $assignment?->role->grants($permission) ?? false;
+    }
+
     /** @return Builder<Event> Events visible to the member (already tenant-scoped). */
     public function visibleEvents(Membership $membership): Builder
     {

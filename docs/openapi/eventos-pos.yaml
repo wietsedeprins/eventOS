@@ -1,0 +1,698 @@
+openapi: 3.1.0
+info:
+  title: EventOS – Productcatalogus en POS
+  version: 1.0.0
+  summary: Catalogus, verkooppunten, terminals, kassatoewijzingen, verkoop met walletbetaling, historiek, annulering en refunds.
+  description: |
+    Alle endpoints vallen onder `/api/v1/organizations/{organization}/events/{event}` en vereisen een
+    aangemelde organisatiegebruiker (Sanctum-token of SPA-cookie).
+
+    **Tenantgrenzen.** Wie geen lid is van de organisatie krijgt `404` (nooit `403`): het bestaan van
+    een organisatie, evenement, product, verkooppunt, terminal of verkoop wordt niet onthuld. Een
+    identifier van een ander evenement (ook van dezelfde organisatie) geeft eveneens `404`.
+
+    **Bedragen** zijn gehele eurocenten. Prijzen zijn inclusief btw. Btw per regel =
+    `totaal × tarief / (100 + tarief)`, afgerond *half-to-even*. Statiegeld (`deposit`) draagt geen btw.
+
+    **Idempotency.** Endpoints met 🔁 vereisen een header `Idempotency-Key` (16–64 tekens
+    `[A-Za-z0-9_-]`). Dezelfde sleutel met hetzelfde verzoek geeft het oorspronkelijke resultaat terug
+    (`200`, header `Idempotent-Replayed: true` bij verkopen); dezelfde sleutel met een ander verzoek
+    geeft `422 idempotency_key_reused`. Gelijktijdige herhalingen wachten op de rijlock van de wallet
+    en krijgen daarna hetzelfde resultaat: een betaling wordt nooit twee keer uitgevoerd.
+
+    **Fouten** volgen RFC 9457 (`application/problem+json`) met een stabiele `code`.
+
+    **Rechten** (per evenementrol, of alle evenementrechten via `events.manage_all`):
+
+    | Recht | Eventmanager | Medewerker |
+    |---|---|---|
+    | `event.catalog.view` – catalogus lezen | ✓ | ✓ |
+    | `event.catalog.manage` – categorieën, producten, prijzen | ✓ | |
+    | `event.pos.manage` – verkooppunten, terminals, toewijzingen; elke terminal gebruiken | ✓ | |
+    | `event.sales.create` – verkopen op een **toegewezen** terminal | ✓ | ✓ |
+    | `event.sales.void` – eigen verkoop annuleren binnen het annuleervenster | ✓ | ✓ |
+    | `event.sales.view` – alle verkopen van het evenement | ✓ | |
+    | `event.refunds.create` – refunds (regels of volledig), annuleren zonder venster | ✓ | |
+servers:
+  - url: http://localhost:8000/api/v1
+    description: Lokale ontwikkeling
+security:
+  - bearer: []
+  - cookie: []
+tags:
+  - name: Catalogus
+  - name: Verkooppunten
+  - name: Kassatoewijzingen
+  - name: Kassa
+  - name: Verkopen
+
+paths:
+  /organizations/{organization}/events/{event}/product-categories:
+    parameters: [{ $ref: '#/components/parameters/organization' }, { $ref: '#/components/parameters/event' }]
+    get:
+      tags: [Catalogus]
+      summary: Productcategorieën
+      description: Recht `event.catalog.view`.
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: '#/components/schemas/ProductCategory' } } } } } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [Catalogus]
+      summary: Categorie aanmaken
+      description: Recht `event.catalog.manage`. Naam uniek per evenement.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string, maxLength: 80 }
+                sort_order: { type: integer, minimum: 0 }
+                is_active: { type: boolean, default: true }
+      responses:
+        '201': { description: Aangemaakt, content: { application/json: { schema: { type: object, properties: { data: { $ref: '#/components/schemas/ProductCategory' } } } } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+  /organizations/{organization}/events/{event}/product-categories/{category}:
+    parameters: [{ $ref: '#/components/parameters/organization' }, { $ref: '#/components/parameters/event' }, { name: category, in: path, required: true, schema: { type: string, format: uuid } }]
+    patch:
+      tags: [Catalogus]
+      summary: Categorie wijzigen of (de)activeren
+      description: Recht `event.catalog.manage`. Een gedeactiveerde categorie verbergt haar producten op de kassa en maakt ze onverkoopbaar.
+      requestBody:
+        content:
+          application/json:
+            schema: { type: object, properties: { name: { type: string }, sort_order: { type: integer }, is_active: { type: boolean } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: '#/components/schemas/ProductCategory' } } } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [Catalogus]
+      summary: Lege categorie verwijderen
+      responses:
+        '204': { description: Verwijderd }
+        '409': { description: '`category_not_empty`', content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
+
+  /organizations/{organization}/events/{event}/products:
+    parameters: [{ $ref: '#/components/parameters/organization' }, { $ref: '#/components/parameters/event' }]
+    get:
+      tags: [Catalogus]
+      summary: Producten
+      description: Recht `event.catalog.view`.
+      parameters:
+        - { name: category, in: query, schema: { type: string, format: uuid } }
+        - { name: point_of_sale, in: query, schema: { type: string, format: uuid } }
+        - { name: active, in: query, schema: { type: boolean } }
+        - { name: search, in: query, description: Naam (deel) of exacte SKU, schema: { type: string } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: '#/components/schemas/Product' } } } } } } }
+    post:
+      tags: [Catalogus]
+      summary: Product aanmaken (met prijs)
+      description: Recht `event.catalog.manage`. De prijs wordt de eerste prijsperiode in de prijshistoriek.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/ProductInput'
+                - type: object
+                  required: [name, vat_rate, price]
+                  properties:
+                    price: { type: integer, minimum: 0, description: Cent incl. btw }
+                    points_of_sale: { type: array, items: { type: string, format: uuid }, description: Verkooppunten die het product verkopen }
+            example: { name: Pils 25cl, sku: PILS-25, category: 0190f5c8-0000-7000-8000-000000000001, vat_rate: '21', deposit_amount: 100, price: 350 }
+      responses:
+        '201': { description: Aangemaakt, content: { application/json: { schema: { type: object, properties: { data: { $ref: '#/components/schemas/Product' } } } } } }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+  /organizations/{organization}/events/{event}/products/{product}:
+    parameters: [{ $ref: '#/components/parameters/organization' }, { $ref: '#/components/parameters/event' }, { $ref: '#/components/parameters/product' }]
+    get:
+      tags: [Catalogus]
+      summary: Product
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: '#/components/schemas/Product' } } } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [Catalogus]
+      summary: Product wijzigen
+      description: Recht `event.catalog.manage`. Wijzigt nooit bestaande verkopen (die bewaren een snapshot). De prijs wijzig je via `prices`.
+      requestBody: { content: { application/json: { schema: { $ref: '#/components/schemas/ProductInput' } } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: '#/components/schemas/Product' } } } } } }
+  /organizations/{organization}/events/{event}/products/{product}/activate:
+    parameters: [{ $ref: '#/components/parameters/organization' }, { $ref: '#/components/parameters/event' }, { $ref: '#/components/parameters/product' }]
+    post:
+      tags: [Catalogus]
+      summary: Product activeren
+      responses: { '200': { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: '#/components/schemas/Product' } } } } } } }
+  /organizations/{organization}/events/{event}/products/{product}/deactivate:
+    parameters: [{ $ref: '#/components/parameters/organization' }, { $ref: '#/components/parameters/event' }, { $ref: '#/components/parameters/product' }]
+    post:
+      tags: [Catalogus]
+      summary: Product deactiveren
+      description: Verdwijnt van de kassa; een verkoop ervan geeft `422 product_unavailable`.
+      responses: { '200': { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: '#/components/schemas/Product' } } } } } } }
+  /organizations/{organization}/events/{event}/products/{product}/prices:
+    parameters: [{ $ref: '#/components/parameters/organization' }, { $ref: '#/components/parameters/event' }, { $ref: '#/components/parameters/product' }]
+    get:
+      tags: [Catalogus]
+      summary: Prijshistoriek (nieuwste eerst)
+      responses: { '200': { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: '#/components/schemas/ProductPrice' } } } } } } } }
+    post:
+      tags: [Catalogus]
+      summary: Nieuwe prijs instellen (standaard of per verkooppunt)
+      description: |
+        Recht `event.catalog.manage`. Sluit de huidige prijsperiode af (`valid_until`) en start een nieuwe
+        op exact hetzelfde moment. Onder een rijlock op het product; een gelijktijdige verkoop van dat
+        product ziet de oude of de nieuwe prijs, nooit geen of twee. Dezelfde prijs opnieuw instellen
+        maakt geen nieuwe periode. Met `point_of_sale` geldt de prijs enkel aan dat verkooppunt.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [amount]
+              properties:
+                amount: { type: integer, minimum: 0 }
+                point_of_sale: { type: string, format: uuid }
+      responses:
+        '201': { description: Prijs geldt meteen, content: { application/json: { schema: { type: object, properties: { data: { $ref: '#/components/schemas/ProductPrice' } } } } } }
+  /organizations/{organization}/events/{event}/products/{product}/prices/points-of-sale/{pointOfSale}:
+    parameters: [{ $ref: '#/components/parameters/organization' }, { $ref: '#/components/parameters/event' }, { $ref: '#/components/parameters/product' }, { $ref: '#/components/parameters/pointOfSale' }]
+    delete:
+      tags: [Catalogus]
+      summary: Prijsuitzondering van een verkooppunt verwijderen
+      responses: { '200': { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: '#/components/schemas/Product' } } } } } } }
+
+  /organizations/{organization}/events/{event}/points-of-sale:
+    parameters: [{ $ref: '#/components/parameters/organization' }, { $ref: '#/components/parameters/event' }]
+    get:
+      tags: [Verkooppunten]
+      summary: Verkooppunten met terminals
+      description: Recht `event.pos.manage`.
+      parameters: [{ name: type, in: query, schema: { $ref: '#/components/schemas/PointOfSaleType' } }]
+      responses: { '200': { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: '#/components/schemas/PointOfSale' } } } } } } } }
+    post:
+      tags: [Verkooppunten]
+      summary: Verkooppunt aanmaken (bar, foodstand, kassa …)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, type]
+              properties:
+                name: { type: string, maxLength: 80 }
+                type: { $ref: '#/components/schemas/PointOfSaleType' }
+                location: { type: string, maxLength: 120 }
+                is_active: { type: boolean }
+                terminals: { type: integer, minimum: 0, maximum: 50, description: Meteen N terminals aanmaken }
+      responses: { '201': { description: Aangemaakt, content: { application/json: { schema: { type: object, properties: { data: { $ref: '#/components/schemas/PointOfSale' } } } } } } }
+  /organizations/{organization}/events/{event}/points-of-sale/{pointOfSale}:
+    parameters: [{ $ref: '#/components/parameters/organization' }, { $ref: '#/components/parameters/event' }, { $ref: '#/components/parameters/pointOfSale' }]
+    get:
+      tags: [Verkooppunten]
+      summary: Verkooppunt
+      responses: { '200': { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: '#/components/schemas/PointOfSale' } } } } } } }
+    patch:
+      tags: [Verkooppunten]
+      summary: Verkooppunt wijzigen of (de)activeren
+      description: Een inactief verkooppunt weigert verkopen (`409 terminal_inactive`).
+      requestBody: { content: { application/json: { schema: { type: object, properties: { name: { type: string }, type: { $ref: '#/components/schemas/PointOfSaleType' }, location: { type: [string, 'null'] }, is_active: { type: boolean } } } } } }
+      responses: { '200': { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: '#/components/schemas/PointOfSale' } } } } } } }
+  /organizations/{organization}/events/{event}/points-of-sale/{pointOfSale}/products:
+    parameters: [{ $ref: '#/components/parameters/organization' }, { $ref: '#/components/parameters/event' }, { $ref: '#/components/parameters/pointOfSale' }]
+    get:
+      tags: [Verkooppunten]
+      summary: Producten van het verkooppunt
+      responses: { '200': { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: '#/components/schemas/Product' } } } } } } } }
+    put:
+      tags: [Verkooppunten]
+      summary: Productlijst vervangen (volgorde = volgorde op de kassa)
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [products], properties: { products: { type: array, items: { type: string, format: uuid } } } } } } }
+      responses: { '200': { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: '#/components/schemas/Product' } } } } } } } }
+  /organizations/{organization}/events/{event}/points-of-sale/{pointOfSale}/products/{product}:
+    parameters: [{ $ref: '#/components/parameters/organization' }, { $ref: '#/components/parameters/event' }, { $ref: '#/components/parameters/pointOfSale' }, { $ref: '#/components/parameters/product' }]
+    put:
+      tags: [Verkooppunten]
+      summary: Product koppelen
+      responses: { '204': { description: Gekoppeld } }
+    delete:
+      tags: [Verkooppunten]
+      summary: Product ontkoppelen
+      description: Een verkoop van een niet-gekoppeld product geeft `422 product_not_sold_here`.
+      responses: { '204': { description: Ontkoppeld } }
+  /organizations/{organization}/events/{event}/points-of-sale/{pointOfSale}/terminals:
+    parameters: [{ $ref: '#/components/parameters/organization' }, { $ref: '#/components/parameters/event' }, { $ref: '#/components/parameters/pointOfSale' }]
+    get:
+      tags: [Verkooppunten]
+      summary: Terminals van het verkooppunt
+      responses: { '200': { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: '#/components/schemas/Terminal' } } } } } } } }
+    post:
+      tags: [Verkooppunten]
+      summary: Terminal toevoegen
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [name], properties: { name: { type: string, maxLength: 80 } } } } } }
+      responses: { '201': { description: Aangemaakt, content: { application/json: { schema: { type: object, properties: { data: { $ref: '#/components/schemas/Terminal' } } } } } } }
+  /organizations/{organization}/events/{event}/terminals/{terminal}:
+    parameters: [{ $ref: '#/components/parameters/organization' }, { $ref: '#/components/parameters/event' }, { $ref: '#/components/parameters/terminal' }]
+    patch:
+      tags: [Verkooppunten]
+      summary: Terminal hernoemen of uitschakelen
+      requestBody: { content: { application/json: { schema: { type: object, properties: { name: { type: string }, status: { type: string, enum: [active, disabled] } } } } } }
+      responses: { '200': { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: '#/components/schemas/Terminal' } } } } } } }
+
+  /organizations/{organization}/events/{event}/terminal-assignments:
+    parameters: [{ $ref: '#/components/parameters/organization' }, { $ref: '#/components/parameters/event' }]
+    get:
+      tags: [Kassatoewijzingen]
+      summary: Toewijzingen van medewerkers
+      description: Recht `event.pos.manage`.
+      parameters:
+        - { name: user, in: query, schema: { type: string, format: uuid } }
+        - { name: point_of_sale, in: query, schema: { type: string, format: uuid } }
+        - { name: include_revoked, in: query, schema: { type: boolean } }
+      responses: { '200': { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: '#/components/schemas/TerminalAssignment' } } } } } } } }
+    post:
+      tags: [Kassatoewijzingen]
+      summary: Medewerker toewijzen aan een verkooppunt of één terminal
+      description: |
+        Zonder `terminal` geldt de toewijzing voor alle terminals van het verkooppunt. Enkel leden van
+        deze organisatie met een evenementrol die `event.sales.create` geeft, kunnen toegewezen worden
+        (`422 user_cannot_sell`); een gebruiker van een andere organisatie geeft `404`.
+        Een bestaande actieve toewijzing wordt teruggegeven (`200`).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [user]
+              properties:
+                user: { type: string, format: uuid }
+                point_of_sale: { type: string, format: uuid }
+                terminal: { type: string, format: uuid }
+      responses:
+        '201': { description: Toegewezen, content: { application/json: { schema: { type: object, properties: { data: { $ref: '#/components/schemas/TerminalAssignment' } } } } } }
+        '422': { $ref: '#/components/responses/DomainOrValidation' }
+  /organizations/{organization}/events/{event}/terminal-assignments/{assignment}:
+    parameters: [{ $ref: '#/components/parameters/organization' }, { $ref: '#/components/parameters/event' }, { name: assignment, in: path, required: true, schema: { type: string, format: uuid } }]
+    delete:
+      tags: [Kassatoewijzingen]
+      summary: Toewijzing intrekken
+      description: De toewijzing blijft bewaard met `revoked_at` (audittrail).
+      responses: { '200': { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: '#/components/schemas/TerminalAssignment' } } } } } } }
+
+  /organizations/{organization}/events/{event}/pos/terminals:
+    parameters: [{ $ref: '#/components/parameters/organization' }, { $ref: '#/components/parameters/event' }]
+    get:
+      tags: [Kassa]
+      summary: Terminals waarop ik mag verkopen
+      description: Met `event.pos.manage` alle terminals; anders enkel de toegewezen terminals (rechtstreeks of via het verkooppunt).
+      responses: { '200': { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: '#/components/schemas/Terminal' } } } } } } } }
+  /organizations/{organization}/events/{event}/pos/terminals/{terminal}/catalog:
+    parameters: [{ $ref: '#/components/parameters/organization' }, { $ref: '#/components/parameters/event' }, { $ref: '#/components/parameters/terminal' }]
+    get:
+      tags: [Kassa]
+      summary: Productgrid van de terminal
+      description: Actieve, gekoppelde producten met de prijs die aan dit verkooppunt geldt (uitzondering eerst). `403` als je niet aan de terminal toegewezen bent.
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      terminal: { $ref: '#/components/schemas/Terminal' }
+                      currency: { type: string, example: EUR }
+                      products:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            id: { type: string, format: uuid }
+                            name: { type: string }
+                            description: { type: [string, 'null'] }
+                            category: { type: [object, 'null'], properties: { id: { type: string, format: uuid }, name: { type: string }, sort_order: { type: integer } } }
+                            price: { type: integer }
+                            price_id: { type: string, format: uuid }
+                            vat_rate: { $ref: '#/components/schemas/VatRate' }
+                            deposit: { type: integer }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /organizations/{organization}/events/{event}/pos/terminals/{terminal}/cart:
+    parameters: [{ $ref: '#/components/parameters/organization' }, { $ref: '#/components/parameters/event' }, { $ref: '#/components/parameters/terminal' }]
+    post:
+      tags: [Kassa]
+      summary: Winkelmandje berekenen (zonder te betalen)
+      description: Prijzen komen altijd van de server. Hetzelfde product meerdere keren wordt samengevoegd tot één regel.
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/Cart' } } } }
+      responses:
+        '200': { description: Totalen, content: { application/json: { schema: { type: object, properties: { data: { $ref: '#/components/schemas/CartQuote' } } } } } }
+        '422': { $ref: '#/components/responses/DomainOrValidation' }
+  /organizations/{organization}/events/{event}/pos/terminals/{terminal}/sales:
+    parameters: [{ $ref: '#/components/parameters/organization' }, { $ref: '#/components/parameters/event' }, { $ref: '#/components/parameters/terminal' }]
+    get:
+      tags: [Kassa]
+      summary: Verkoophistoriek van de terminal
+      parameters:
+        - { name: mine, in: query, description: Enkel mijn verkopen, schema: { type: boolean } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
+        - { name: cursor, in: query, schema: { type: string } }
+      responses:
+        '200':
+          description: OK (cursorpaginatie)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/Sale' } }
+                  meta: { type: object, properties: { terminal: { type: string, format: uuid }, totals: { type: object, properties: { count: { type: integer }, net: { type: integer, description: Verkocht min terugbetaald } } } } }
+    post:
+      tags: [Kassa]
+      summary: 🔁 Afrekenen met de wallet
+      description: |
+        Betaalt het winkelmandje met een wallet (uuid of roterende QR-code). Eén transactie met lockvolgorde
+        wallet → terminal → producten (gedeeld) → prijzen: gelijktijdige verkopen op dezelfde wallet worden
+        geserialiseerd (nooit meer uitgeven dan het saldo), bonnummers per terminal zijn opeenvolgend zonder gaten.
+
+        Met `expected_total` geeft de terminal het totaal mee dat de klant zag. Wijkt de serverprijs af
+        (bv. een prijswijziging net voor het afrekenen), dan volgt `409 price_changed` met de nieuwe
+        regels en wordt niets aangerekend.
+
+        Boeking: D 2100 (wallet) / C 4000 (netto omzet) + C 2400 (btw) + C 2200 (statiegeld). De verkoop is
+        altijd gekoppeld aan organisatie, evenement, verkooppunt, terminal en de boeking (`payment.transaction`).
+      parameters: [{ $ref: '#/components/parameters/idempotencyKey' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/Cart'
+                - type: object
+                  properties:
+                    wallet: { type: string, format: uuid }
+                    qr: { type: string, maxLength: 200, description: Roterende QR-code van de bezoeker (alternatief voor wallet) }
+                    expected_total: { type: integer, minimum: 0 }
+            example: { wallet: 0190f5c8-0000-7000-8000-00000000000a, items: [{ product: 0190f5c8-0000-7000-8000-000000000101, quantity: 2 }], expected_total: 700 }
+      responses:
+        '201': { description: Betaald – betalingsbevestiging en bon, content: { application/json: { schema: { type: object, properties: { data: { $ref: '#/components/schemas/Sale' } } } } } }
+        '200':
+          description: Herhaling van hetzelfde verzoek (geen tweede betaling)
+          headers: { Idempotent-Replayed: { schema: { type: string, enum: ['true'] } } }
+          content: { application/json: { schema: { type: object, properties: { data: { $ref: '#/components/schemas/Sale' } } } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409':
+          description: '`price_changed`, `insufficient_funds`, `wallet_not_active`, `terminal_inactive`, `event_not_open`'
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+              examples:
+                price_changed:
+                  value: { title: De prijzen zijn gewijzigd. Bevestig het nieuwe totaal met de klant., status: 409, code: price_changed, expected_total: 600, amount: 700, lines: [{ product: 0190f5c8-0000-7000-8000-000000000101, quantity: 2, unit_price: 350, line_total: 700 }] }
+        '422': { $ref: '#/components/responses/DomainOrValidation' }
+
+  /organizations/{organization}/events/{event}/sales:
+    parameters: [{ $ref: '#/components/parameters/organization' }, { $ref: '#/components/parameters/event' }]
+    get:
+      tags: [Verkopen]
+      summary: Verkoophistoriek van het evenement
+      description: Recht `event.sales.view`. Nieuwste eerst, cursorpaginatie.
+      parameters:
+        - { name: point_of_sale, in: query, schema: { type: string, format: uuid } }
+        - { name: terminal, in: query, schema: { type: string, format: uuid } }
+        - { name: wallet, in: query, schema: { type: string, format: uuid } }
+        - { name: cashier, in: query, schema: { type: string, format: uuid } }
+        - { name: status, in: query, schema: { $ref: '#/components/schemas/SaleStatus' } }
+        - { name: from, in: query, schema: { type: string, format: date-time } }
+        - { name: until, in: query, schema: { type: string, format: date-time } }
+        - { name: limit, in: query, schema: { type: integer, maximum: 200 } }
+        - { name: cursor, in: query, schema: { type: string } }
+      responses: { '200': { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: '#/components/schemas/Sale' } } } } } } } }
+  /organizations/{organization}/events/{event}/sales/{sale}:
+    parameters: [{ $ref: '#/components/parameters/organization' }, { $ref: '#/components/parameters/event' }, { $ref: '#/components/parameters/sale' }]
+    get:
+      tags: [Verkopen]
+      summary: Bon / betalingsbevestiging
+      description: Met `event.sales.view`, voor de kassier zelf, of voor wie de terminal mag gebruiken.
+      responses: { '200': { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: '#/components/schemas/Sale' } } } } } } }
+  /organizations/{organization}/events/{event}/sales/{sale}/void:
+    parameters: [{ $ref: '#/components/parameters/organization' }, { $ref: '#/components/parameters/event' }, { $ref: '#/components/parameters/sale' }]
+    post:
+      tags: [Verkopen]
+      summary: 🔁 Verkoop annuleren
+      description: |
+        Volledige, nog niet terugbetaalde verkoop terug naar de wallet (tegenboeking), status `cancelled`.
+        Een medewerker met `event.sales.void` mag enkel de eigen verkoop annuleren, op een terminal waaraan
+        hij of zij nog toegewezen is, binnen `EVENTOS_POS_VOID_WINDOW_MINUTES` (standaard 10) minuten;
+        daarna `409 void_window_expired`. Met `event.refunds.create` kan het altijd.
+      parameters: [{ $ref: '#/components/parameters/idempotencyKey' }]
+      requestBody: { content: { application/json: { schema: { type: object, properties: { reason: { type: string, maxLength: 120 } } } } } }
+      responses:
+        '201': { description: Geannuleerd, content: { application/json: { schema: { $ref: '#/components/schemas/RefundResult' } } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { description: '`sale_not_voidable`, `void_window_expired`', content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
+  /organizations/{organization}/events/{event}/sales/{sale}/refunds:
+    parameters: [{ $ref: '#/components/parameters/organization' }, { $ref: '#/components/parameters/event' }, { $ref: '#/components/parameters/sale' }]
+    post:
+      tags: [Verkopen]
+      summary: 🔁 Refund van regels of van alles wat overblijft
+      description: |
+        Recht `event.refunds.create`. `items` = regels (1-gebaseerde positie op de bon) met aantal; zonder
+        `items` wordt alles wat nog niet terugbetaald is teruggestort. Bedrag per regel = aantal × (eenheidsprijs
+        + statiegeld). Btw = btw(reeds terug + aantal) − btw(reeds terug); de laatste eenheid neemt de rest,
+        zodat een regel in stappen terugbetaald nooit een cent verliest. Boeking D 4000 / D 2400 / D 2200,
+        C 2100 (wallet); een eerste volledige refund is een tegenboeking van de verkoop.
+      parameters: [{ $ref: '#/components/parameters/idempotencyKey' }]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                items: { type: array, items: { type: object, required: [line, quantity], properties: { line: { type: integer, minimum: 1 }, quantity: { type: integer, minimum: 1 } } } }
+                reason: { type: string, maxLength: 160 }
+      responses:
+        '201': { description: Teruggestort, content: { application/json: { schema: { $ref: '#/components/schemas/RefundResult' } } } }
+        '409': { description: '`sale_already_refunded`, `refund_by_items_unavailable`', content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
+        '422': { description: '`unknown_line`, `refund_exceeds_line`, `refund_exceeds_sale`, `idempotency_key_reused`', content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
+
+components:
+  securitySchemes:
+    bearer: { type: http, scheme: bearer, description: Sanctum personal access token }
+    cookie: { type: apiKey, in: cookie, name: eventos_session, description: SPA-sessie (Organizer Portal) met XSRF-TOKEN }
+  parameters:
+    organization: { name: organization, in: path, required: true, schema: { type: string }, description: Slug of uuid van de organisatie }
+    event: { name: event, in: path, required: true, schema: { type: string, format: uuid } }
+    product: { name: product, in: path, required: true, schema: { type: string, format: uuid } }
+    pointOfSale: { name: pointOfSale, in: path, required: true, schema: { type: string, format: uuid } }
+    terminal: { name: terminal, in: path, required: true, schema: { type: string, format: uuid } }
+    sale: { name: sale, in: path, required: true, schema: { type: string, format: uuid } }
+    idempotencyKey: { name: Idempotency-Key, in: header, required: true, schema: { type: string, pattern: '^[A-Za-z0-9_-]{16,64}$' } }
+  responses:
+    Forbidden: { description: Lid van de organisatie maar zonder het nodige recht of zonder terminaltoewijzing, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
+    NotFound: { description: 'Bestaat niet, of hoort bij een andere organisatie of een ander evenement', content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
+    ValidationFailed: { description: '`validation_failed` met `errors` per veld', content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
+    DomainOrValidation:
+      description: |
+        `validation_failed`, `idempotency_key_reused`, `product_unavailable`, `product_not_sold_here`, `price_missing`,
+        `invalid_cart`, `invalid_quantity`, `empty_sale`, `wallet_not_for_event`, `user_cannot_sell`, `terminal_not_in_point_of_sale`.
+        Fouten over een product bevatten het veld `product` (uuid).
+      content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } }
+  schemas:
+    Problem:
+      type: object
+      required: [title, status, code]
+      properties:
+        type: { type: string, format: uri }
+        title: { type: string }
+        status: { type: integer }
+        code: { type: string }
+        detail: { type: string }
+        request_id: { type: string }
+        errors: { type: object, additionalProperties: { type: array, items: { type: string } } }
+      additionalProperties: true
+    VatRate: { type: string, enum: ['0', '6', '12', '21'] }
+    PointOfSaleType: { type: string, enum: [bar, food, cashier, merch, other], description: 'bar = Bar, food = Foodstand, cashier = Kassa, merch = Merchandise' }
+    SaleStatus: { type: string, enum: [completed, partially_refunded, refunded, cancelled] }
+    ProductCategory:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        sort_order: { type: integer }
+        is_active: { type: boolean }
+        products_count: { type: integer }
+    ProductInput:
+      type: object
+      properties:
+        name: { type: string, maxLength: 120 }
+        description: { type: [string, 'null'], maxLength: 500 }
+        sku: { type: [string, 'null'], maxLength: 64, pattern: '^[A-Za-z0-9._-]+$' }
+        category: { type: [string, 'null'], format: uuid }
+        vat_rate: { $ref: '#/components/schemas/VatRate' }
+        deposit_amount: { type: integer, minimum: 0, description: 'Statiegeld per stuk in cent, zonder btw' }
+        sort_order: { type: integer, minimum: 0 }
+        is_active: { type: boolean }
+    Product:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        description: { type: [string, 'null'] }
+        sku: { type: [string, 'null'] }
+        category: { type: [string, 'null'], format: uuid }
+        vat_rate: { $ref: '#/components/schemas/VatRate' }
+        deposit_amount: { type: integer }
+        is_active: { type: boolean }
+        sort_order: { type: integer }
+        price: { type: [integer, 'null'], description: Huidige standaardprijs incl. btw }
+        price_overrides: { type: array, items: { type: object, properties: { point_of_sale: { type: string, format: uuid }, amount: { type: integer } } } }
+        points_of_sale: { type: array, items: { type: string, format: uuid } }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    ProductPrice:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        amount: { type: integer }
+        point_of_sale: { type: [string, 'null'], format: uuid, description: null = standaardprijs }
+        valid_from: { type: string, format: date-time }
+        valid_until: { type: [string, 'null'], format: date-time }
+    Terminal:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        status: { type: string, enum: [active, disabled] }
+        point_of_sale: { type: object, properties: { id: { type: string, format: uuid }, name: { type: string }, type: { $ref: '#/components/schemas/PointOfSaleType' }, is_active: { type: boolean } } }
+        last_sale_number: { type: integer }
+        last_used_at: { type: [string, 'null'], format: date-time }
+    PointOfSale:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        type: { $ref: '#/components/schemas/PointOfSaleType' }
+        type_label: { type: string }
+        location: { type: [string, 'null'] }
+        is_active: { type: boolean }
+        terminals: { type: array, items: { $ref: '#/components/schemas/Terminal' } }
+        products_count: { type: integer }
+    TerminalAssignment:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        user: { type: object, properties: { id: { type: string, format: uuid }, name: { type: string } } }
+        point_of_sale: { type: object, properties: { id: { type: string, format: uuid }, name: { type: string } } }
+        terminal: { type: [object, 'null'], properties: { id: { type: string, format: uuid }, name: { type: string } } }
+        scope: { type: string, enum: [point_of_sale, terminal] }
+        active: { type: boolean }
+        created_at: { type: string, format: date-time }
+        revoked_at: { type: [string, 'null'], format: date-time }
+    Cart:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items:
+            type: object
+            required: [product, quantity]
+            properties:
+              product: { type: string, format: uuid }
+              quantity: { type: integer, minimum: 1, maximum: 100 }
+    CartLine:
+      type: object
+      properties:
+        product: { type: string, format: uuid }
+        description: { type: string }
+        quantity: { type: integer }
+        unit_price: { type: integer }
+        vat_rate: { $ref: '#/components/schemas/VatRate' }
+        deposit: { type: integer }
+        line_total: { type: integer, description: quantity × (unit_price + deposit) }
+        vat_amount: { type: integer }
+    CartQuote:
+      type: object
+      properties:
+        terminal: { type: string, format: uuid }
+        currency: { type: string }
+        lines: { type: array, items: { $ref: '#/components/schemas/CartLine' } }
+        amount: { type: integer }
+        net_amount: { type: integer }
+        vat_amount: { type: integer }
+        deposit_amount: { type: integer }
+    Sale:
+      type: object
+      description: Verkoop als bon en betalingsbevestiging. Bevat nooit persoonsgegevens van de bezoeker.
+      properties:
+        id: { type: string, format: uuid }
+        number: { type: integer, description: Bonnummer per terminal (opeenvolgend) }
+        receipt_number: { type: string, example: A1B2C3-000042 }
+        status: { $ref: '#/components/schemas/SaleStatus' }
+        payment:
+          type: object
+          properties:
+            method: { type: string, enum: [wallet] }
+            status: { type: string, enum: [confirmed] }
+            transaction: { type: string, format: uuid, description: Journaalpost (financiële transactie) }
+        event: { type: string, format: uuid }
+        point_of_sale: { type: object, properties: { id: { type: string, format: uuid }, name: { type: string }, type: { $ref: '#/components/schemas/PointOfSaleType' } } }
+        terminal: { type: object, properties: { id: { type: string, format: uuid }, name: { type: string } } }
+        wallet: { type: string, format: uuid }
+        cashier: { type: [object, 'null'], properties: { id: { type: string, format: uuid }, name: { type: string } } }
+        amount: { type: integer }
+        vat_amount: { type: integer }
+        deposit_amount: { type: integer }
+        net_amount: { type: integer }
+        refunded_amount: { type: integer }
+        currency: { type: string }
+        items:
+          type: array
+          items:
+            allOf:
+              - $ref: '#/components/schemas/CartLine'
+              - type: object
+                properties:
+                  line: { type: integer }
+                  refunded_quantity: { type: integer }
+        refunds:
+          type: array
+          items: { type: object, properties: { id: { type: string, format: uuid }, amount: { type: integer }, items: { type: array, items: { type: object } }, reason: { type: [string, 'null'] }, created_at: { type: string, format: date-time } } }
+        created_at: { type: string, format: date-time }
+    Refund:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        request_id: { type: string, format: uuid }
+        type: { type: string, enum: [sale, payout] }
+        status: { type: string, enum: [pending, succeeded, failed] }
+        amount: { type: integer }
+        currency: { type: string }
+        reason: { type: [string, 'null'] }
+        sale: { type: [string, 'null'], format: uuid }
+        items: { type: [array, 'null'], items: { type: object, properties: { line: { type: integer }, quantity: { type: integer }, amount: { type: integer } } } }
+        completed_at: { type: [string, 'null'], format: date-time }
+        created_at: { type: string, format: date-time }
+    RefundResult:
+      type: object
+      properties:
+        data:
+          type: object
+          properties:
+            refund: { $ref: '#/components/schemas/Refund' }
+            sale: { $ref: '#/components/schemas/Sale' }

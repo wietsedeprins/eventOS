@@ -63,6 +63,16 @@ final class Permissions
 
     public const EVENT_FINANCE_VIEW = 'event.finance.view';
 
+    public const EVENT_CATALOG_VIEW = 'event.catalog.view';
+
+    public const EVENT_CATALOG_MANAGE = 'event.catalog.manage';
+
+    public const EVENT_POS_MANAGE = 'event.pos.manage';
+
+    public const EVENT_SALES_VIEW = 'event.sales.view';
+
+    public const EVENT_SALES_VOID = 'event.sales.void';
+
     /** @return array<string, array{scope: RoleScope, description: string}> */
     public static function all(): array
     {
@@ -92,9 +102,14 @@ final class Permissions
             self::EVENT_WALLETS_VIEW => ['scope' => $event, 'description' => 'Wallets en transacties bekijken'],
             self::EVENT_WALLETS_MANAGE => ['scope' => $event, 'description' => 'Wallets blokkeren en deblokkeren'],
             self::EVENT_WALLETS_TOPUP => ['scope' => $event, 'description' => 'Wallets opwaarderen aan de kassa (cash/kaart)'],
-            self::EVENT_SALES_CREATE => ['scope' => $event, 'description' => 'Aankopen registreren'],
+            self::EVENT_SALES_CREATE => ['scope' => $event, 'description' => 'Verkopen registreren op een toegewezen terminal'],
             self::EVENT_REFUNDS_CREATE => ['scope' => $event, 'description' => 'Aankopen terugdraaien en saldo terugbetalen'],
             self::EVENT_FINANCE_VIEW => ['scope' => $event, 'description' => 'Financieel rapport van evenement bekijken'],
+            self::EVENT_CATALOG_VIEW => ['scope' => $event, 'description' => 'Productcatalogus bekijken'],
+            self::EVENT_CATALOG_MANAGE => ['scope' => $event, 'description' => 'Categorieën, producten en prijzen beheren'],
+            self::EVENT_POS_MANAGE => ['scope' => $event, 'description' => 'Verkooppunten, terminals en kassatoewijzingen beheren'],
+            self::EVENT_SALES_VIEW => ['scope' => $event, 'description' => 'Alle verkopen van het evenement bekijken'],
+            self::EVENT_SALES_VOID => ['scope' => $event, 'description' => 'Eigen recente verkoop annuleren'],
         ];
     }
 

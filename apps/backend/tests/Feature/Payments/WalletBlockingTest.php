@@ -23,13 +23,13 @@ class WalletBlockingTest extends TestCase
         $this->topUpOnline(5000);
         $pending = $this->startTopup(1000); // paid by the visitor while the wallet gets blocked
         $admin = $this->member($this->org);
-        $purchase = $this->asUser($admin, 'POST', $this->eventUrl('purchases'), ['wallet' => $this->wallet->uuid, 'lines' => [$this->sale(500)]], self::key())->json('data.id');
+        $purchase = $this->asUser($admin, 'POST', $this->salesUrl(), ['wallet' => $this->wallet->uuid, 'items' => [$this->sale(500)]], self::key())->json('data.id');
 
         $this->asUser($admin, 'POST', $this->eventUrl('wallets/'.$this->wallet->uuid.'/block'), ['reason' => 'Verdacht gebruik'])
             ->assertOk()->assertJsonPath('data.status', 'blocked')->assertJsonPath('data.blocked_reason', 'Verdacht gebruik');
 
         $blocked = fn ($response) => $response->assertStatus(409)->assertJsonPath('code', 'wallet_not_active');
-        $blocked($this->asUser($admin, 'POST', $this->eventUrl('purchases'), ['wallet' => $this->wallet->uuid, 'lines' => [$this->sale(100)]], self::key()));
+        $blocked($this->asUser($admin, 'POST', $this->salesUrl(), ['wallet' => $this->wallet->uuid, 'items' => [$this->sale(100)]], self::key()));
         $blocked($this->asUser($admin, 'POST', $this->eventUrl('wallets/'.$this->wallet->uuid.'/topups'), ['amount' => 1000, 'channel' => 'pos_cash'], self::key()));
         $blocked($this->asUser($admin, 'POST', $this->eventUrl('wallets/'.$this->wallet->uuid.'/refunds'), [], self::key()));
         $blocked($this->asVisitor($this->visitorToken, 'POST', self::API.'/visitor/wallets/'.$this->wallet->uuid.'/topups', ['amount' => 1000], self::key()));
@@ -40,11 +40,11 @@ class WalletBlockingTest extends TestCase
         // Money the visitor already paid is still credited (frozen in the wallet), and a staff
         // correction of an earlier sale is still possible.
         $this->deliver($this->sandbox()->simulate($this->reference($pending), PaymentIntentStatus::Succeeded))->assertOk();
-        $this->asUser($admin, 'POST', $this->eventUrl('purchases/'.$purchase.'/refunds'), [], self::key())->assertCreated();
+        $this->asUser($admin, 'POST', $this->eventUrl('sales/'.$purchase.'/refunds'), [], self::key())->assertCreated();
         $this->assertSame(6000, $this->available());
 
         $this->asUser($admin, 'POST', $this->eventUrl('wallets/'.$this->wallet->uuid.'/unblock'))->assertOk()->assertJsonPath('data.status', 'active');
-        $this->asUser($admin, 'POST', $this->eventUrl('purchases'), ['wallet' => $this->wallet->uuid, 'lines' => [$this->sale(100)]], self::key())->assertCreated();
+        $this->asUser($admin, 'POST', $this->salesUrl(), ['wallet' => $this->wallet->uuid, 'items' => [$this->sale(100)]], self::key())->assertCreated();
         $this->assertSame(5900, $this->available());
 
         $this->assertSame(['wallet.blocked', 'wallet.unblocked'], AuditLog::query()->whereIn('action', ['wallet.blocked', 'wallet.unblocked'])->orderBy('id')->pluck('action')->all());

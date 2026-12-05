@@ -169,8 +169,8 @@ flowchart LR
 | `topups` | Opwaarderingen (online, `pos_cash`, `pos_card`) | Idempotent op `(wallet_id, idempotency_key)` |
 | `payment_intents` | Eén betaalpoging bij de provider per online opwaardering | Status-machine (§8.3); nooit kaartdata, hoogstens merk + laatste 4 cijfers |
 | `payment_webhooks` | Inbox van providermeldingen | Uniek op `(provider, provider_event_id)`; payload gesaneerd; ongeldige handtekening → `rejected` zonder payload |
-| `purchases` | Aankopen met wallet (bon + verwijzing naar de boeking) | Idempotent op `(organization_id, idempotency_key)` |
-| `refunds` | `purchase` (aankoop teruggestort op wallet) of `payout` (tegoed terugbetaald via provider) | Idempotent; `journal_entry_id` + `settlement_journal_entry_id` |
+| `sales`, `sale_items` | Verkopen met wallet aan een terminal (Sprint 5, vervangt `purchases`): bon met snapshot van prijs/btw/statiegeld, verplicht gekoppeld aan terminal en journaalpost – zie [POS.md](POS.md) | Idempotent op `(organization_id, idempotency_key)` + `request_hash` |
+| `refunds` | `sale` (verkoop geannuleerd of per regel teruggestort op wallet, `items`) of `payout` (tegoed terugbetaald via provider) | Idempotent; `journal_entry_id` + `settlement_journal_entry_id` |
 | `wallet_reservations` | Offline budgetten (§8.6) | Via `ManageReservations` |
 | `financial_reconciliations` | Resultaat van elke reconciliatierun | Read-only controles, resultaat wordt bewaard |
 
@@ -178,10 +178,10 @@ flowchart LR
 
 ### 8.2 Regels in code
 
-- **Integer eurocenten** overal (`BIGINT`), btw per lijn met *half-to-even* (`RecordPurchase::roundHalfEven`).
+- **Integer eurocenten** overal (`BIGINT`), btw per lijn met *half-to-even* (`SaleCalculator::roundHalfEven`).
 - **Eén schrijfpad**: elk bedrag gaat via `LedgerService::post()` of `LedgerService::reverse()`; geen enkele code wijzigt een saldo rechtstreeks.
 - **Idempotentie** op drie niveaus: de `Idempotency-Key`-header van de client (verplicht voor elk verzoek dat geld beweegt), unieke indexen op de bedrijfstabellen, en `(source_type, source_uuid)` in het grootboek.
-- **Locking** (altijd in deze volgorde, dus geen cycli): wallet-rij → (payment intent / aankoop / reservering) → ketenkop van de tenant → `wallet_accounts`. Webhooks locken eerst de inbox-rij, dan de intent. Transacties op het hoogste niveau worden bij een deadlock tot 3 keer herhaald.
+- **Locking** (altijd in deze volgorde, dus geen cycli): wallet-rij → (payment intent / terminal en verkoop / reservering) → ketenkop van de tenant → `wallet_accounts`. Webhooks locken eerst de inbox-rij, dan de intent. Transacties op het hoogste niveau worden bij een deadlock tot 3 keer herhaald.
 - **Onvoldoende saldo** wordt drie keer bewaakt: controle onder de wallet-lock, controle in de projectie (`InsufficientFunds`, 409), en de database-`CHECK`.
 - **Geen externe calls binnen een geldtransactie**, behalve de registratie van een betaling bij de provider onder de lock van de eigen intent (met de intent-uuid als idempotentiesleutel bij de provider).
 
@@ -206,9 +206,9 @@ Status van een intent: `created → pending → succeeded | failed | cancelled |
 |---|---|---|
 | Online opwaardering | D 1100 / C 2100.W | `payment_intent` |
 | Kassa-opwaardering cash / kaart | D 1200 of D 1110 / C 2100.W | `topup` |
-| Aankoop | D 2100.W / C 4000 + C 2400 + C 2200 | `purchase` |
-| Volledige annulering van een aankoop | Exacte tegenboeking (`reverses_entry_id`) | `refund` |
-| Gedeeltelijke annulering | D 4000/2400/2200 naar verhouding / C 2100.W; de laatste refund neemt exact de rest | `refund` |
+| Verkoop aan een terminal | D 2100.W / C 4000 + C 2400 + C 2200 | `sale` |
+| Annulering of eerste volledige refund van een verkoop | Exacte tegenboeking (`reverses_entry_id`) | `refund` |
+| Refund van bonregels | D 4000/2400/2200 exact per regel (btw per eenheid, laatste eenheid neemt de rest) / C 2100.W | `refund` |
 | Terugbetaling aangevraagd | D 2100.W / C 2300 per onderliggende online betaling (nieuwste eerst) | `refund` |
 | Terugbetaling uitgevoerd | D 2300 / C 1100 | `refund_settlement` |
 | Terugbetaling mislukt | Tegenboeking van de aanvraag (geld terug op de wallet) | `refund_settlement` |

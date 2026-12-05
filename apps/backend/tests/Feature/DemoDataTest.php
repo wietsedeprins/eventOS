@@ -58,6 +58,16 @@ class DemoDataTest extends TestCase
         $this->withToken($token)->getJson($this->orgUrl($org, 'events'))->assertJsonCount(1, 'data')
             ->assertJsonPath('data.0.name', 'Zomerklanken Festival 2027');
         $this->getJson($this->orgUrl($org, 'members'))->assertForbidden();
+
+        // At the register: only the terminals of the main bar, with its product grid.
+        $festival = $this->getJson($this->orgUrl($org, 'events'))->json('data.0.id');
+        $terminals = $this->getJson($this->orgUrl($org, 'events/'.$festival.'/pos/terminals'))->assertOk()->assertJsonCount(3, 'data')->json('data');
+        $this->assertSame(['Hoofdbar'], array_values(array_unique(array_column(array_column($terminals, 'point_of_sale'), 'name'))));
+        $this->getJson($this->orgUrl($org, 'events/'.$festival.'/pos/terminals/'.$terminals[0]['id'].'/catalog'))->assertOk()
+            ->assertJsonCount(5, 'data.products')->assertJsonPath('data.products.0.name', 'Pils 25cl')->assertJsonPath('data.products.0.price', 300);
+        $this->getJson($this->orgUrl($org, 'events/'.$festival.'/pos/terminals/'.$terminals[0]['id'].'/sales'))->assertOk()
+            ->assertJsonCount(1, 'data')->assertJsonPath('data.0.amount', 900)->assertJsonPath('data.0.items.0.quantity', 2);
+        $this->getJson($this->orgUrl($org, 'events/'.$festival.'/points-of-sale'))->assertForbidden();
     }
 
     public function test_demo_command_refuses_to_run_in_production(): void

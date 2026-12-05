@@ -30,7 +30,7 @@ class ReservationTest extends TestCase
         $this->assertNotNull(WalletReservation::acrossTenants()->sole()->visitor_device_id);
 
         // Reserved credit cannot be spent online.
-        $this->asUser($this->member($this->org), 'POST', $this->eventUrl('purchases'), ['wallet' => $this->wallet->uuid, 'lines' => [$this->sale(3500)]], self::key())
+        $this->asUser($this->member($this->org), 'POST', $this->salesUrl(), ['wallet' => $this->wallet->uuid, 'items' => [$this->sale(3500)]], self::key())
             ->assertStatus(409)->assertJsonPath('code', 'insufficient_funds');
 
         // Limit on the total offline budget (config: 5000).

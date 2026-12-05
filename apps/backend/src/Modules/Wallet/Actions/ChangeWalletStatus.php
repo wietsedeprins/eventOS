@@ -12,7 +12,7 @@ use EventOS\Shared\Exceptions\DomainRuleViolation;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Block or unblock a wallet. A blocked wallet refuses purchases, new top-ups, offline
+ * Block or unblock a wallet. A blocked wallet refuses sales, new top-ups, offline
  * reservations and payout refunds; its balance is untouched (nothing is booked). A payment
  * the visitor already made is still credited when the provider confirms it.
  */

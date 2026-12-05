@@ -24,11 +24,11 @@ class ReconciliationTest extends TestCase
         $admin = $this->member($this->org);
         $this->topUpOnline(5000);
         $this->asUser($admin, 'POST', $this->eventUrl('wallets/'.$this->wallet->uuid.'/topups'), ['amount' => 2000, 'channel' => 'pos_cash'], self::key())->assertCreated();
-        $purchase = $this->asUser($admin, 'POST', $this->eventUrl('purchases'), ['wallet' => $this->wallet->uuid, 'lines' => [
-            ['description' => 'Pils', 'quantity' => 4, 'unit_price' => 350, 'vat_rate' => '21', 'deposit' => 100],
-            ['description' => 'Frietjes', 'quantity' => 1, 'unit_price' => 450, 'vat_rate' => '6'],
+        $purchase = $this->asUser($admin, 'POST', $this->salesUrl(), ['wallet' => $this->wallet->uuid, 'items' => [
+            $this->line(350, 4, '21', 100, 'Pils'),
+            $this->line(450, 1, '6', 0, 'Frietjes'),
         ]], self::key())->assertCreated()->json('data.id');
-        $this->asUser($admin, 'POST', $this->eventUrl('purchases/'.$purchase.'/refunds'), ['amount' => 450], self::key())->assertCreated();
+        $this->asUser($admin, 'POST', $this->eventUrl('sales/'.$purchase.'/refunds'), ['items' => [['line' => 2, 'quantity' => 1]]], self::key())->assertCreated();
         $this->asVisitor($this->visitorToken, 'POST', self::API.'/visitor/wallets/'.$this->wallet->uuid.'/reservations', ['amount' => 1000], self::key())->assertCreated();
         $this->asVisitor($this->visitorToken, 'POST', self::API.'/visitor/wallets/'.$this->wallet->uuid.'/refunds', ['amount' => 1500], self::key())->assertCreated();
     }
@@ -53,7 +53,9 @@ class ReconciliationTest extends TestCase
         $this->assertSame(7000, $report['topups']['total']);
         $this->assertSame(3500, $report['ledger']['psp_clearing']); // 5000 − 1500
         $this->assertSame(2000, $report['ledger']['cash']);
-        $this->assertSame(320, $report['ledger']['deposit_liability']); // 400 − 80 proportionally refunded
+        $this->assertSame(400, $report['ledger']['deposit_liability']); // the refunded fries carried no deposit
+        $this->assertSame([['name' => 'Bar', 'count' => 1, 'gross' => 2250, 'refunded' => 450, 'net' => 1800]], array_map(fn ($p) => array_intersect_key($p, array_flip(['name', 'count', 'gross', 'refunded', 'net'])), $report['sales']['by_point_of_sale']));
+        $this->assertSame([4, 0], array_column($report['sales']['top_products'], 'quantity'));
         $this->assertEquals(['6' => 25, '21' => 243], array_column($report['sales']['vat_by_rate'], 'vat', 'rate'));
         $this->assertSame(0, array_sum(array_map(fn ($a) => $a['type'] === 'asset' || $a['type'] === 'expense' ? $a['balance'] : -$a['balance'], $report['ledger']['accounts'])), 'Assets = liabilities + revenue.');
     }

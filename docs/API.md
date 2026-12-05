@@ -108,8 +108,7 @@ Alle bedragen zijn **integer eurocenten**. 🔁 = header `Idempotency-Key` (16�
 | `POST wallets/{wallet}/block` · `…/unblock` | Blokkeren met reden / deblokkeren (`event.wallets.manage`) |
 | `POST wallets/{wallet}/topups` 🔁 | Kassa-opwaardering `pos_cash` of `pos_card` (`event.wallets.topup`) |
 | `POST wallets/{wallet}/refunds` 🔁 | Tegoed terugbetalen via de provider (`event.refunds.create`) |
-| `GET`/`POST purchases` 🔁 · `GET purchases/{purchase}` | Aankopen registreren met `wallet` (uuid) of `qr`; lijnen met `quantity`, `unit_price` (incl. btw), `vat_rate` (0/6/12/21), `deposit` (`event.sales.create`) |
-| `POST purchases/{purchase}/refunds` 🔁 | Aankoop volledig (geen `amount`) of gedeeltelijk terugstorten op de wallet (`event.refunds.create`) |
+| `POST pos/terminals/{terminal}/sales` 🔁 | Verkoop met `wallet` (uuid) of `qr`, producten uit de catalogus – zie **§2.3** (Sprint 5 vervangt de vrije `purchases` uit Sprint 4) |
 | `GET refunds` | Alle refunds van het event |
 | `GET finance/report` | Financieel rapport uit het grootboek (`event.finance.view`) |
 
@@ -117,7 +116,28 @@ Op organisatieniveau: `GET`/`POST /organizations/{organization}/finance/reconcil
 
 **Webhooks**: `POST /api/v1/webhooks/payments/{provider}`. `200` = verwerkt, dubbel (`duplicate`) of genegeerd; `400` = ongeldige handtekening; `500` = verwerking mislukt (provider probeert opnieuw).
 
-**Foutcodes (409 tenzij anders vermeld)**: `insufficient_funds`, `wallet_not_active`, `event_not_open`, `refund_exceeds_online_payments`, `already_reversed`, `nothing_to_refund`, `payment_provider_unavailable` (503), `refund_exceeds_purchase` (422), `reservation_limit` (422), `idempotency_key_reused` (422).
+**Foutcodes (409 tenzij anders vermeld)**: `insufficient_funds`, `wallet_not_active`, `event_not_open`, `refund_exceeds_online_payments`, `already_reversed`, `nothing_to_refund`, `payment_provider_unavailable` (503), `reservation_limit` (422), `idempotency_key_reused` (422).
+
+### 2.3 Productcatalogus en POS (Sprint 5)
+
+Volledige specificatie: [`openapi/eventos-pos.yaml`](openapi/eventos-pos.yaml) (OpenAPI 3.1); model, regels en tests: [`POS.md`](POS.md). Onder `/organizations/{organization}/events/{event}`:
+
+| Methode en pad | Wat (recht) |
+|---|---|
+| `GET`/`POST product-categories` · `PATCH`/`DELETE product-categories/{category}` | Categorieën (`event.catalog.view` / `event.catalog.manage`) |
+| `GET`/`POST products` · `GET`/`PATCH products/{product}` · `POST …/activate` · `POST …/deactivate` | Producten met btw-tarief en statiegeld |
+| `GET`/`POST products/{product}/prices` · `DELETE …/prices/points-of-sale/{pointOfSale}` | Prijshistoriek; nieuwe prijs (standaard of per verkooppunt) |
+| `GET`/`POST points-of-sale` · `GET`/`PATCH points-of-sale/{pos}` | Bars, foodstands, kassa's (`event.pos.manage`) |
+| `GET`/`PUT points-of-sale/{pos}/products` · `PUT`/`DELETE …/products/{product}` | Producten aan verkooppunten koppelen |
+| `GET`/`POST points-of-sale/{pos}/terminals` · `PATCH terminals/{terminal}` | Meerdere terminals per verkooppunt |
+| `GET`/`POST terminal-assignments` · `DELETE terminal-assignments/{id}` | Medewerkers toewijzen aan verkooppunt of terminal |
+| `GET pos/terminals` · `GET pos/terminals/{t}/catalog` | Mijn terminals en hun productgrid (toegewezen medewerkers) |
+| `POST pos/terminals/{t}/cart` | Winkelmandje berekenen |
+| `POST pos/terminals/{t}/sales` 🔁 · `GET pos/terminals/{t}/sales` | Afrekenen met de wallet (bon + betalingsbevestiging), historiek van de terminal |
+| `GET sales` · `GET sales/{sale}` | Verkoophistoriek (`event.sales.view`), bon |
+| `POST sales/{sale}/void` 🔁 · `POST sales/{sale}/refunds` 🔁 | Annuleren (`event.sales.void`, eigen verkoop binnen 10 min) · refund per regel of volledig (`event.refunds.create`) |
+
+**Foutcodes**: `price_changed` (409, met `expected_total`, `amount` en `lines`), `terminal_inactive`, `sale_not_voidable`, `void_window_expired`, `sale_already_refunded` (409); `product_unavailable`, `product_not_sold_here`, `price_missing`, `invalid_cart`, `unknown_line`, `refund_exceeds_line`, `user_cannot_sell` (422); niet toegewezen aan de terminal → 403.
 
 ## 3. Versiebeheer
 
@@ -143,7 +163,7 @@ Doel: een request dat herhaald wordt (netwerkfout, retry, dubbele tik) heeft exa
    | Zelfde key, andere hash | `422` (`code: idempotency_key_reused`) |
 4. Opslag in MariaDB (`idempotency_keys`) **in dezelfde transactie** als de financiële mutatie; Redis alleen als snelle voorcontrole.
 5. Bewaartermijn: 72 uur voor gewone requests. Voor offline transacties is de `tx_uuid` permanent uniek (`UNIQUE` op `offline_transactions.tx_uuid` en `orders.uuid`) – deduplicatie is daar dus onbeperkt in de tijd.
-> **Sprint 4-implementatie:** de sleutel wordt per domeinobject bewaard (unieke index op `topups`, `purchases`, `refunds`, `wallet_reservations`) en gecontroleerd onder de rijlock van de wallet, in dezelfde transactie als de boeking. Een gelijktijdige herhaling wacht op de lock en krijgt daarna het bestaande resultaat (geen `409 idempotency_in_progress`). Een generieke `idempotency_keys`-tabel met opgeslagen responses volgt wanneer meer endpoints dit nodig hebben.
+> **Sprint 4-implementatie:** de sleutel wordt per domeinobject bewaard (unieke index op `topups`, `sales` – met `request_hash` sinds Sprint 5 –, `refunds`, `wallet_reservations`) en gecontroleerd onder de rijlock van de wallet, in dezelfde transactie als de boeking. Een gelijktijdige herhaling wacht op de lock en krijgt daarna het bestaande resultaat (geen `409 idempotency_in_progress`). Een generieke `idempotency_keys`-tabel met opgeslagen responses volgt wanneer meer endpoints dit nodig hebben.
 
 6. Daarnaast hebben financiële domeinobjecten een **natuurlijke unieke sleutel** (bv. `payment_intents.external_id`, `journal_entries(source_type, source_uuid)`) als tweede verdedigingslinie.
 

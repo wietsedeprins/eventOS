@@ -27,7 +27,8 @@ use Illuminate\Support\Str;
  *  5. payments_review     intents flagged by the payment engine (late success, amount mismatch)
  *  6. refunds_payable     balance of 2300 = pending payout refunds
  *  7. psp_clearing        balance of 1100 = succeeded online payments − paid-out refunds
- *  8. purchases           each purchase's journal entry has its amount; refunded ≤ amount
+ *  8. sales               each sale's journal entry has its amount, its lines add up to it, its refunds
+ *                         add up to refunded_amount (≤ amount)
  *  9. webhooks            failed webhook deliveries of the organization
  */
 final class Reconciler
@@ -136,19 +137,28 @@ final class Reconciler
             $add('psp_clearing', AccountCode::PspClearing->value, $expectedClearing, $balances[AccountCode::PspClearing->value] ?? 0);
         }
 
-        // 8. Purchases
-        $sales = DB::table('purchases as pu')
-            ->join('ledger_postings as p', 'p.journal_entry_id', '=', 'pu.journal_entry_id')
+        // 8. Sales
+        $booked = DB::table('sales as s')
+            ->join('ledger_postings as p', 'p.journal_entry_id', '=', 's.journal_entry_id')
             ->join('ledger_accounts as a', 'a.id', '=', 'p.ledger_account_id')
-            ->where('pu.organization_id', $org)->where('a.code', AccountCode::WalletCredit->value)->where('p.direction', 'D')
-            ->groupBy('pu.uuid', 'pu.amount', 'pu.refunded_amount')
-            ->selectRaw('pu.uuid, pu.amount, pu.refunded_amount, SUM(p.amount) AS booked')->get();
+            ->where('s.organization_id', $org)->where('a.code', AccountCode::WalletCredit->value)->where('p.direction', 'D')
+            ->groupBy('s.id')
+            ->selectRaw('s.id, SUM(p.amount) AS booked')->pluck('booked', 'id');
+        $lines = DB::table('sale_items')->where('organization_id', $org)->groupBy('sale_id')->selectRaw('sale_id, SUM(line_total) AS total')->pluck('total', 'sale_id');
+        $refunded = DB::table('refunds')->where('organization_id', $org)->where('type', 'sale')->where('status', 'succeeded')
+            ->groupBy('sale_id')->selectRaw('sale_id, SUM(amount) AS total')->pluck('total', 'sale_id');
+        $sales = DB::table('sales')->where('organization_id', $org)->select('id', 'uuid', 'amount', 'refunded_amount')->orderBy('id')->get();
         foreach ($sales as $sale) {
-            if ((int) $sale->booked !== (int) $sale->amount || (int) $sale->refunded_amount > (int) $sale->amount) {
-                $add('purchases', $sale->uuid, (int) $sale->amount, (int) $sale->booked);
+            $amount = (int) $sale->amount;
+            if ((int) ($booked[$sale->id] ?? 0) !== $amount) {
+                $add('sales', $sale->uuid, $amount, (int) ($booked[$sale->id] ?? 0));
+            } elseif (isset($lines[$sale->id]) && (int) $lines[$sale->id] !== $amount) {
+                $add('sales', $sale->uuid.':lines', $amount, (int) $lines[$sale->id]);
+            } elseif ((int) ($refunded[$sale->id] ?? 0) !== (int) $sale->refunded_amount || (int) $sale->refunded_amount > $amount) {
+                $add('sales', $sale->uuid.':refunds', (int) $sale->refunded_amount, (int) ($refunded[$sale->id] ?? 0));
             }
         }
-        $totals['purchases'] = DB::table('purchases')->where('organization_id', $org)->count();
+        $totals['sales'] = $sales->count();
 
         // 9. Webhooks
         $failed = DB::table('payment_webhooks')->where('organization_id', $org)->where('status', WebhookStatus::Failed->value)->pluck('uuid');

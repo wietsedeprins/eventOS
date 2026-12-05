@@ -2,7 +2,7 @@
 
 Multi-tenant SaaS-platform voor festivals, sportclubs, verenigingen en evenementen: cashless wallets, POS, native apps en offline betalingen.
 
-> **Status: Sprint 4 – cashless wallet en payment engine.** Backend (Laravel 13, multi-tenant) met dubbel boekhouden, wallets, aankopen, refunds, walletblokkering, offline budgetten, financiële rapporten en reconciliatie, en een verwisselbare betaalprovider (sandbox met ondertekende webhooks). Organizer Portal en Platform Admin (Vue 3, TypeScript, Tailwind CSS) en de native bezoekersapp voor iOS en Android (Flutter), met een werkende demo-organisatie en demobezoeker.
+> **Status: Sprint 5 – productcatalogus en POS-backend.** Backend (Laravel 13, multi-tenant) met dubbel boekhouden, wallets, productcatalogus met prijshistoriek, verkooppunten met terminals en kassatoewijzingen, verkoop met walletbetaling, refunds, walletblokkering, offline budgetten, financiële rapporten en reconciliatie, en een verwisselbare betaalprovider (sandbox met ondertekende webhooks). Organizer Portal en Platform Admin (Vue 3, TypeScript, Tailwind CSS) en de native bezoekersapp voor iOS en Android (Flutter), met een werkende demo-organisatie en demobezoeker.
 
 ## Snel starten
 
@@ -56,6 +56,7 @@ Zie [e2e/README.md](e2e/README.md) voor de end-to-end tests.
 | [SECURITY.md](docs/SECURITY.md) | Dreigingsmodel en kritieke risico's |
 | [OFFLINE-PROTOCOL.md](docs/OFFLINE-PROTOCOL.md) | Offline-first POS en synchronisatie |
 | [FINANCIAL-ARCHITECTURE.md](docs/FINANCIAL-ARCHITECTURE.md) | Immutable ledger en geldstromen |
+| [POS.md](docs/POS.md) · [openapi/eventos-pos.yaml](docs/openapi/eventos-pos.yaml) | Productcatalogus, verkooppunten, terminals en verkoop (Sprint 5), OpenAPI 3.1 |
 | [MULTI-TENANCY.md](docs/MULTI-TENANCY.md) | Tenant-isolatie en white-label |
 | [DEPLOYMENT.md](docs/DEPLOYMENT.md) | Omgevingen, infrastructuur, CI/CD |
 | [MODULE-DEPENDENCIES.md](docs/MODULE-DEPENDENCIES.md) | Afhankelijkhedendiagram |
