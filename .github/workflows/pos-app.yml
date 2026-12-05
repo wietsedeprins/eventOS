@@ -197,7 +197,7 @@ jobs:
           echo "SIMULATOR=$UDID" >> "$GITHUB_ENV"
       - name: Integration tests on the iOS simulator (host reached as 127.0.0.1)
         working-directory: apps/pos-app
-        run: flutter test integration_test -d "$SIMULATOR"
+        run: flutter test integration_test -d "$SIMULATOR" --dart-define=POS_TEST_IOS_SIMULATOR=true
       - if: failure()
         run: cat "$RUNNER_TEMP/pos-env.log"
 

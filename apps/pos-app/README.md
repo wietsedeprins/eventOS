@@ -63,7 +63,7 @@ Daarna, in `apps/pos-app`:
 ```bash
 flutter test integration_test -d flutter-tester                                            # op de host (Linux/macOS)
 flutter test integration_test -d emulator-5554 --dart-define=POS_TEST_HOST=10.0.2.2        # Android-emulator
-flutter test integration_test -d <simulator-udid>                                           # iOS-simulator
+flutter test integration_test -d <simulator-udid> --dart-define=POS_TEST_IOS_SIMULATOR=true  # iOS-simulator
 ```
 
 | Suite | Wat |

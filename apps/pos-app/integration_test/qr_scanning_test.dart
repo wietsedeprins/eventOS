@@ -127,8 +127,10 @@ void main() {
   );
 }
 
-/// True inside the iOS Simulator, which sets SIMULATOR_UDID for the processes it runs.
-bool get _onIosSimulator => Platform.isIOS && Platform.environment.containsKey('SIMULATOR_UDID');
+/// True when the run targets the iOS Simulator. mobile_scanner decides that at compile time
+/// (Swift `targetEnvironment(simulator)`), which Dart cannot see, so the runner says so with
+/// `--dart-define=POS_TEST_IOS_SIMULATOR=true`.
+bool get _onIosSimulator => Platform.isIOS && const bool.fromEnvironment('POS_TEST_IOS_SIMULATOR');
 
 /// The code as a PNG like a printed or on-screen QR: dark modules on white with a quiet zone.
 /// (QrPainter.toImageData leaves the background transparent and has no margin, which the
