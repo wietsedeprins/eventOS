@@ -2,6 +2,7 @@
 // wallet codes, forged and expired codes, a valid code, and (on Android/iOS) the real camera
 // decoder reading a rendered QR image. Needs apps/local-server/tool/pos_test_env.dart.
 import 'dart:io';
+import 'dart:ui' as ui;
 
 import 'package:eventos_pos/core/feedback.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -109,8 +110,7 @@ void main() {
       await pos.launch(tester);
       await toPayScreen(tester);
       final code = await env.qr(0);
-      final png = await QrPainter(data: code, version: QrVersions.auto, gapless: true).toImageData(600);
-      final file = File('${pos.dir.path}/wallet-qr.png')..writeAsBytesSync(png!.buffer.asUint8List());
+      final file = File('${pos.dir.path}/wallet-qr.png')..writeAsBytesSync(await qrPng(code));
       final controller = MobileScannerController(formats: const [BarcodeFormat.qrCode]);
       final capture = await controller.analyzeImage(file.path, formats: const [BarcodeFormat.qrCode]);
       await controller.dispose();
@@ -129,3 +129,18 @@ void main() {
 
 /// True inside the iOS Simulator, which sets SIMULATOR_UDID for the processes it runs.
 bool get _onIosSimulator => Platform.isIOS && Platform.environment.containsKey('SIMULATOR_UDID');
+
+/// The code as a PNG like a printed or on-screen QR: dark modules on white with a quiet zone.
+/// (QrPainter.toImageData leaves the background transparent and has no margin, which the
+/// platform decoders do not read.)
+Future<List<int>> qrPng(String data, {double size = 600, double margin = 80}) async {
+  final side = size + 2 * margin;
+  final recorder = ui.PictureRecorder();
+  final canvas = Canvas(recorder)
+    ..drawRect(Rect.fromLTWH(0, 0, side, side), Paint()..color = const Color(0xFFFFFFFF))
+    ..translate(margin, margin);
+  QrPainter(data: data, version: QrVersions.auto, gapless: true).paint(canvas, Size.square(size));
+  final image = await recorder.endRecording().toImage(side.round(), side.round());
+  final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+  return bytes!.buffer.asUint8List();
+}
