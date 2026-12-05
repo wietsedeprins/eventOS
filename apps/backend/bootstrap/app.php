@@ -6,6 +6,7 @@ use EventOS\Modules\Identity\Http\Middleware\EnsurePlatformAdmin;
 use EventOS\Modules\Identity\Http\Middleware\EnsureUserIsActive;
 use EventOS\Modules\Identity\Http\Middleware\EnsureVisitor;
 use EventOS\Modules\Tenancy\Http\Middleware\ResolveOrganization;
+use EventOS\Modules\WhiteLabel\Http\Middleware\BindCustomDomain;
 use EventOS\Shared\Http\Middleware\AssignRequestId;
 use EventOS\Shared\Http\Middleware\SecurityHeaders;
 use EventOS\Shared\Http\ProblemDetails;
@@ -23,7 +24,8 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        $middleware->prepend([AssignRequestId::class, SecurityHeaders::class]);
+        // BindCustomDomain before the api group: Sanctum reads the stateful domains it adds.
+        $middleware->prepend([AssignRequestId::class, SecurityHeaders::class, BindCustomDomain::class]);
 
         // First-party SPAs (organizer portal, platform admin) authenticate with a session
         // cookie + CSRF token (Sanctum stateful). Other clients keep using bearer tokens.

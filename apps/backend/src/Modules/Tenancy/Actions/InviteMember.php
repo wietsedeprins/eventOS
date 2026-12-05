@@ -8,6 +8,7 @@ use EventOS\Modules\Audit\AuditLogger;
 use EventOS\Modules\Identity\Enums\RoleScope;
 use EventOS\Modules\Identity\Models\Role;
 use EventOS\Modules\Identity\Models\User;
+use EventOS\Modules\Tenancy\Models\Branding;
 use EventOS\Modules\Tenancy\Models\Invitation;
 use EventOS\Modules\Tenancy\Models\Membership;
 use EventOS\Modules\Tenancy\Models\Organization;
@@ -76,7 +77,14 @@ final class InviteMember
 
         // Sent after the transaction committed, so no e-mail goes out for a rolled-back invitation.
         Notification::route('mail', $email)
-            ->notify(new InvitationNotification($organization->name, $role->name, $token, $invitation->expires_at));
+            ->notify(new InvitationNotification(
+                $organization->name,
+                $role->name,
+                $token,
+                $invitation->expires_at,
+                Branding::acrossTenants()->where('organization_id', $organization->id)->first(),
+                $this->entitlements->hasModule($organization->id, Entitlements::MODULE_WHITE_LABEL),
+            ));
 
         return $invitation;
     }

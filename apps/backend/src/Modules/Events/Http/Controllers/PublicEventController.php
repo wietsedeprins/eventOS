@@ -23,6 +23,8 @@ final class PublicEventController
         $data = $request->validate([
             'q' => ['nullable', 'string', 'max:100'],
             'per_page' => ['nullable', 'integer', 'min:1', 'max:50'],
+            // Branded apps are locked to one organization (docs/BRANDED-APPS.md).
+            'organization' => ['nullable', 'uuid'],
         ]);
 
         $events = self::visible()
@@ -30,6 +32,7 @@ final class PublicEventController
                 $like = '%'.addcslashes($q, '%_\\').'%';
                 $query->where(fn (Builder $w) => $w->where('name', 'like', $like)->orWhere('city', 'like', $like)->orWhere('venue', 'like', $like));
             })
+            ->when($data['organization'] ?? null, fn (Builder $query, string $org) => $query->whereHas('organization', fn (Builder $q) => $q->where('uuid', $org)))
             ->orderBy('starts_at')
             ->orderBy('id')
             ->paginate($data['per_page'] ?? 20);

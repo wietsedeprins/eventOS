@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace EventOS\Modules\Identity\Http\Middleware;
 
 use Closure;
+use EventOS\Modules\Tenancy\Http\Middleware\ResolveOrganization;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\IpUtils;
 use Symfony\Component\HttpFoundation\Response;
@@ -20,7 +21,10 @@ final class EnsurePlatformAdmin
     {
         $user = $request->user();
 
-        if ($user === null || ! $user->is_platform_admin || ! $user->isActive()) {
+        // Never through a customer's own portal domain (docs/WHITE-LABEL.md §4).
+        $onCustomerDomain = $request->attributes->get(ResolveOrganization::CUSTOM_DOMAIN_ATTRIBUTE) !== null;
+
+        if ($user === null || ! $user->is_platform_admin || ! $user->isActive() || $onCustomerDomain) {
             throw new NotFoundHttpException;
         }
 

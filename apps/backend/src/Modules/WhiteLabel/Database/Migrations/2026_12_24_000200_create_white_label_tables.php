@@ -38,7 +38,10 @@ return new class extends Migration
             $table->id();
             $table->uuid('uuid')->unique();
             $table->foreignId('organization_id')->constrained('organizations')->cascadeOnDelete();
-            $table->string('hostname', 253)->unique(); // lowercase, punycode; one organization per hostname
+            $table->string('hostname', 253); // lowercase, punycode
+            // Several organizations may claim a hostname, only the one proving DNS control verifies it:
+            // a claim never blocks the real owner (no squatting) and reveals nothing about others.
+            $table->string('verified_hostname', 253)->nullable()->storedAs("IF(status = 'verified', hostname, NULL)");
             $table->string('purpose', 16); // portal | visitor_web
             $table->string('status', 16); // pending | verified | failed | disabled
             $table->string('verification_token', 64);
@@ -47,6 +50,8 @@ return new class extends Migration
             $table->string('last_error', 255)->nullable();
             $table->string('disabled_reason', 255)->nullable();
             $table->timestamps();
+            $table->unique('verified_hostname');
+            $table->unique(['organization_id', 'hostname']);
             $table->index(['organization_id', 'id']);
         });
 

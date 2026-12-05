@@ -13,6 +13,7 @@ use EventOS\Modules\Experience\Models\InfoPage;
 use EventOS\Modules\Experience\Models\NewsPost;
 use EventOS\Modules\Experience\Models\Performance;
 use EventOS\Modules\Experience\Models\Stage;
+use EventOS\Modules\Tenancy\Models\Branding;
 
 /**
  * Everything the visitor app shows about an event, in one document it stores offline:
@@ -46,7 +47,10 @@ final class ContentBundle
         $news = NewsPost::acrossTenants()->where('event_id', $event->id)->whereNotNull('published_at')->where('published_at', '<=', now())
             ->selectRaw('COUNT(*) AS n, MAX(published_at) AS last')->first();
 
-        return sha1(implode('|', [self::FORMAT, $event->uuid, $settings->content_version ?? 0, $event->updated_at?->getTimestamp(), $news->n ?? 0, $news->last ?? '']));
+        // The organization's branding is part of the bundle (fallback for the event's own).
+        $branding = Branding::acrossTenants()->where('organization_id', $event->organization_id)->value('updated_at');
+
+        return sha1(implode('|', [self::FORMAT, $event->uuid, $settings->content_version ?? 0, $event->updated_at?->getTimestamp(), $news->n ?? 0, $news->last ?? '', (string) $branding]));
     }
 
     /** @return array<string, mixed> */

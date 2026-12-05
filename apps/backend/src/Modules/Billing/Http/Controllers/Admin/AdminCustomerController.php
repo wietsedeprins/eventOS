@@ -17,6 +17,7 @@ use EventOS\Modules\Tenancy\Models\Organization;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
@@ -77,11 +78,11 @@ final class AdminCustomerController
                 'customer_status' => $row->customer_status,
                 'plan' => $row->plan_key === null ? null : ['key' => $row->plan_key, 'name' => $row->plan_name],
                 'subscription_status' => $row->subscription_status,
-                'trial_ends_at' => $row->trial_ends_at === null ? null : \Illuminate\Support\Carbon::parse($row->trial_ends_at)->toIso8601ZuluString(),
+                'trial_ends_at' => $row->trial_ends_at === null ? null : Carbon::parse($row->trial_ends_at)->toIso8601ZuluString(),
                 'mrr' => ['amount' => (int) $row->mrr, 'currency' => $row->plan_currency ?? 'EUR'],
                 'usage' => ['members' => (int) $row->members, 'events' => (int) $row->events, 'events_live' => (int) $row->events_live],
                 'volume_30d' => ['amount' => (int) $row->volume_30d, 'currency' => $row->default_currency],
-                'created_at' => \Illuminate\Support\Carbon::parse($row->created_at)->toIso8601ZuluString(),
+                'created_at' => Carbon::parse($row->created_at)->toIso8601ZuluString(),
             ])->values(),
             'meta' => [
                 'current_page' => $page->currentPage(),

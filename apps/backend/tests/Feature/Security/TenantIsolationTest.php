@@ -12,6 +12,8 @@ use EventOS\Modules\Tenancy\Models\Branding;
 use EventOS\Modules\Tenancy\Models\Invitation;
 use EventOS\Modules\Tenancy\Models\Membership;
 use EventOS\Modules\Tenancy\Models\Organization;
+use EventOS\Modules\WhiteLabel\Models\BrandedApp;
+use EventOS\Modules\WhiteLabel\Models\Domain;
 use Illuminate\Routing\Route as RouteDefinition;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
@@ -58,10 +60,13 @@ class TenantIsolationTest extends TestCase
         ]));
 
         $this->tenant()->runAs($org, fn () => Branding::query()->create(['display_name' => "{$name} Brand", 'primary_color' => '#111111']));
+        $domain = $this->tenant()->runAs($org, fn () => Domain::query()->create(['hostname' => Str::lower($name).'.example.org', 'purpose' => 'portal', 'status' => Domain::PENDING, 'verification_token' => 'eventos-verify='.Str::random(40)]));
+        $app = $this->tenant()->runAs($org, fn () => BrandedApp::query()->create(['key' => Str::lower($name).'app', 'app_name' => "{$name} App", 'status' => BrandedApp::DRAFT]));
 
         return [
             'org' => $org, 'admin' => $admin, 'staff' => $staff, 'event' => $event,
             'membership' => $this->membershipOf($org, $staff), 'invitation' => $invitation, 'assignment' => $assignment,
+            'domain' => $domain, 'app' => $app,
         ];
     }
 
@@ -83,6 +88,8 @@ class TenantIsolationTest extends TestCase
             '{member}' => $children['membership']->uuid,
             '{invitation}' => $children['invitation']->uuid,
             '{eventMember}' => $children['assignment']->uuid,
+            '{domain}' => $children['domain']->uuid,
+            '{brandedApp}' => $children['app']->uuid,
         ]);
     }
 
@@ -93,6 +100,7 @@ class TenantIsolationTest extends TestCase
             'name' => 'Overgenomen', 'country' => 'BE', 'display_name' => 'Overgenomen', 'primary_color' => '#FF0000', 'status' => 'published', 'role' => SystemRoles::EVENT_STAFF,
             'email' => 'attacker@example.com', 'user' => $this->b['staff']->uuid,
             'starts_at' => '2027-01-01T00:00:00Z', 'ends_at' => '2027-01-02T00:00:00Z',
+            'hostname' => 'overgenomen.example.org', 'purpose' => 'portal', 'app_name' => 'Overgenomen',
         ];
     }
 
@@ -109,6 +117,10 @@ class TenantIsolationTest extends TestCase
         $this->assertSame(1, Event::acrossTenants()->where('organization_id', $a['org']->id)->count());
         $branding = Branding::acrossTenants()->where('organization_id', $a['org']->id)->sole();
         $this->assertSame(['Victim Brand', '#111111', null], [$branding->display_name, $branding->primary_color, $branding->logo_path]);
+        $this->assertSame(['victim.example.org', Domain::PENDING], [Domain::acrossTenants()->find($a['domain']->id)?->hostname, Domain::acrossTenants()->find($a['domain']->id)?->status]);
+        $this->assertSame(1, Domain::acrossTenants()->where('organization_id', $a['org']->id)->count());
+        $this->assertSame(['Victim App', BrandedApp::DRAFT], [BrandedApp::acrossTenants()->find($a['app']->id)?->app_name, BrandedApp::acrossTenants()->find($a['app']->id)?->status]);
+        $this->assertSame(1, BrandedApp::acrossTenants()->where('organization_id', $a['org']->id)->count());
         $this->assertSame(0, AuditLog::query()->where('organization_id', $a['org']->id)->where('actor_user_id', $this->b['admin']->id)->count());
     }
 
@@ -134,7 +146,7 @@ class TenantIsolationTest extends TestCase
             if (in_array($route->uri(), $publicCatalogue, true)) {
                 continue;
             }
-            foreach (['{event}', '{member}', '{invitation}', '{eventMember}'] as $parameter) {
+            foreach (['{event}', '{member}', '{invitation}', '{eventMember}', '{domain}', '{brandedApp}'] as $parameter) {
                 if (str_contains($route->uri(), $parameter)) {
                     $this->assertStringStartsWith(self::PREFIX, $route->uri());
                 }
@@ -169,7 +181,7 @@ class TenantIsolationTest extends TestCase
         $checked = 0;
 
         foreach ($this->tenantRoutes() as $route) {
-            if (! preg_match('/\{(event|member|invitation|eventMember)\}/', $route->uri())) {
+            if (! preg_match('/\{(event|member|invitation|eventMember|domain|brandedApp)\}/', $route->uri())) {
                 continue;
             }
 
@@ -180,6 +192,8 @@ class TenantIsolationTest extends TestCase
                 '{member}' => $this->a['membership']->uuid,
                 '{invitation}' => $this->a['invitation']->uuid,
                 '{eventMember}' => $this->a['assignment']->uuid,
+                '{domain}' => $this->a['domain']->uuid,
+                '{brandedApp}' => $this->a['app']->uuid,
             ]);
 
             foreach (array_diff($route->methods(), ['HEAD']) as $method) {

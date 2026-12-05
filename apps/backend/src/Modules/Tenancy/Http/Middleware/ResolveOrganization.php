@@ -26,6 +26,9 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
  */
 final class ResolveOrganization
 {
+    /** Set by WhiteLabel's BindCustomDomain on a verified custom portal domain. */
+    public const CUSTOM_DOMAIN_ATTRIBUTE = 'eventos.custom_domain.organization_id';
+
     public function __construct(private readonly TenantContext $tenant) {}
 
     public function handle(Request $request, Closure $next): Response
@@ -46,6 +49,12 @@ final class ResolveOrganization
             ->first();
 
         if ($organization === null || $membership === null) {
+            throw new NotFoundHttpException;
+        }
+
+        // On a customer's own portal domain only that customer exists (BindCustomDomain).
+        $boundTo = $request->attributes->get(self::CUSTOM_DOMAIN_ATTRIBUTE);
+        if ($boundTo !== null && (int) $boundTo !== $organization->id) {
             throw new NotFoundHttpException;
         }
 

@@ -74,6 +74,12 @@ use EventOS\Modules\Wallet\Http\Controllers\TopupController;
 use EventOS\Modules\Wallet\Http\Controllers\WalletController;
 use EventOS\Modules\Wallet\Http\Controllers\WalletQrController;
 use EventOS\Modules\Wallet\Http\Controllers\WalletTransactionController;
+use EventOS\Modules\WhiteLabel\Http\Controllers\Admin\AdminBrandedAppController;
+use EventOS\Modules\WhiteLabel\Http\Controllers\Admin\AdminDomainController;
+use EventOS\Modules\WhiteLabel\Http\Controllers\BrandedAppController;
+use EventOS\Modules\WhiteLabel\Http\Controllers\DomainController;
+use EventOS\Modules\WhiteLabel\Http\Controllers\Public\AppConfigController;
+use EventOS\Modules\WhiteLabel\Http\Controllers\Public\TlsAskController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('v1')->middleware('throttle:api')->group(function (): void {
@@ -99,6 +105,11 @@ Route::prefix('v1')->middleware('throttle:api')->group(function (): void {
         Route::get('events', [PublicEventController::class, 'index'])->name('events.index');
         Route::get('events/{event}', [PublicEventController::class, 'show'])->name('events.show');
         Route::get('keys', PublicKeyController::class)->name('keys');
+
+        // White-label: brand of a custom domain or a branded app (public branding only)
+        Route::get('app-config', [AppConfigController::class, 'host'])->middleware('throttle:event-content')->name('app-config');
+        Route::get('apps/{appKey}/config', [AppConfigController::class, 'app'])->where('appKey', '[a-z][a-z0-9]{1,39}')->middleware('throttle:event-content')->name('apps.config');
+        Route::get('tls-allowed', TlsAskController::class)->name('tls-allowed');
 
         // Event experience: offline content bundle (ETag) and anonymous push registration
         Route::get('events/{event}/content', PublicContentController::class)->middleware('throttle:event-content')->name('events.content');
@@ -334,6 +345,18 @@ Route::prefix('v1')->middleware('throttle:api')->group(function (): void {
             Route::get('events/{event}/push', [NewsController::class, 'pushes'])->middleware('module:push')->name('events.push.index');
             Route::post('events/{event}/push', [NewsController::class, 'sendPush'])->middleware('module:push')->name('events.push.store');
 
+            Route::get('domains', [DomainController::class, 'index'])->name('domains.index');
+            Route::post('domains', [DomainController::class, 'store'])->name('domains.store');
+            Route::post('domains/{domain}/verify', [DomainController::class, 'verify'])->middleware('throttle:domain-verify')->name('domains.verify');
+            Route::delete('domains/{domain}', [DomainController::class, 'destroy'])->name('domains.destroy');
+            Route::get('apps', [BrandedAppController::class, 'index'])->name('apps.index');
+            Route::post('apps', [BrandedAppController::class, 'store'])->name('apps.store');
+            Route::get('apps/{brandedApp}', [BrandedAppController::class, 'show'])->name('apps.show');
+            Route::patch('apps/{brandedApp}', [BrandedAppController::class, 'update'])->name('apps.update');
+            Route::delete('apps/{brandedApp}', [BrandedAppController::class, 'destroy'])->name('apps.destroy');
+            Route::post('apps/{brandedApp}/icon', [BrandedAppController::class, 'uploadIcon'])->name('apps.icon.store');
+            Route::post('apps/{brandedApp}/submit', [BrandedAppController::class, 'submit'])->name('apps.submit');
+
             Route::get('finance/reconciliations', [FinanceController::class, 'reconciliations'])->name('finance.reconciliations.index');
             Route::get('finance/revenue', [FinanceController::class, 'organizationRevenue'])->name('finance.revenue');
             Route::get('finance/discrepancies', [FinanceController::class, 'discrepancies'])->name('finance.discrepancies.index');
@@ -374,6 +397,17 @@ Route::prefix('v1')->middleware('throttle:api')->group(function (): void {
             Route::post('invoices/{draft}/void', [AdminInvoiceController::class, 'void'])->whereUuid('draft')->name('invoices.void');
             Route::post('invoices/{draft}/adjustments', [AdminInvoiceController::class, 'addAdjustment'])->whereUuid('draft')->name('invoices.adjustments.store');
             Route::delete('invoices/{draft}/adjustments/{line}', [AdminInvoiceController::class, 'removeAdjustment'])->whereUuid('draft')->whereNumber('line')->name('invoices.adjustments.destroy');
+
+            Route::get('domains', [AdminDomainController::class, 'index'])->name('domains.index');
+            Route::post('domains/{domainId}/disable', [AdminDomainController::class, 'disable'])->whereUuid('domainId')->name('domains.disable');
+            Route::post('domains/{domainId}/enable', [AdminDomainController::class, 'enable'])->whereUuid('domainId')->name('domains.enable');
+            Route::get('apps', [AdminBrandedAppController::class, 'index'])->name('apps.index');
+            Route::get('apps/{appId}', [AdminBrandedAppController::class, 'show'])->whereUuid('appId')->name('apps.show');
+            Route::patch('apps/{appId}', [AdminBrandedAppController::class, 'update'])->whereUuid('appId')->name('apps.update');
+            Route::post('apps/{appId}/status', [AdminBrandedAppController::class, 'changeStatus'])->whereUuid('appId')->name('apps.status');
+            Route::get('apps/{appId}/manifest', [AdminBrandedAppController::class, 'manifest'])->whereUuid('appId')->name('apps.manifest');
+            Route::post('apps/{appId}/releases', [AdminBrandedAppController::class, 'storeRelease'])->whereUuid('appId')->name('apps.releases.store');
+            Route::patch('apps/{appId}/releases/{releaseId}', [AdminBrandedAppController::class, 'updateRelease'])->whereUuid('appId')->whereUuid('releaseId')->name('apps.releases.update');
 
             Route::get('plans', [AdminPlanController::class, 'index'])->name('plans.index');
             Route::post('plans', [AdminPlanController::class, 'store'])->name('plans.store');

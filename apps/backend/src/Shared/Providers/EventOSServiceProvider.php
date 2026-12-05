@@ -29,6 +29,8 @@ use EventOS\Modules\Tenancy\Policies\MembershipPolicy;
 use EventOS\Modules\Tenancy\Policies\OrganizationPolicy;
 use EventOS\Modules\Wallet\Console\SigningKeyCommand;
 use EventOS\Modules\Wallet\WalletBinding;
+use EventOS\Modules\WhiteLabel\Domains\DnsResolver;
+use EventOS\Modules\WhiteLabel\Domains\SystemDnsResolver;
 use EventOS\Shared\Saas\Entitlements;
 use EventOS\Shared\Tenancy\TenantContext;
 use Illuminate\Cache\RateLimiting\Limit;
@@ -55,6 +57,7 @@ final class EventOSServiceProvider extends ServiceProvider
         $this->app->singleton(PlatformSettings::class);
         $this->app->singleton(PaymentProviderManager::class);
         $this->app->bind(Entitlements::class, EntitlementService::class);
+        $this->app->bind(DnsResolver::class, SystemDnsResolver::class);
         $this->app->singleton(PushGateway::class, fn () => match (config('eventos.push.driver')) {
             'fcm' => new FcmPushGateway((string) config('eventos.push.fcm.project_id'), (string) config('eventos.push.fcm.credentials')),
             default => new LogPushGateway,
@@ -84,7 +87,7 @@ final class EventOSServiceProvider extends ServiceProvider
 
         EventDispatcher::listen(OrganizationCreated::class, StartDefaultSubscription::class);
 
-        foreach (['organization', 'member', 'invitation', 'event', 'eventMember', 'user', 'wallet', 'device', 'stage', 'artist', 'performance', 'faq', 'infoPage', 'news', 'pushDevice'] as $parameter) {
+        foreach (['organization', 'member', 'invitation', 'event', 'eventMember', 'user', 'wallet', 'device', 'stage', 'artist', 'performance', 'faq', 'infoPage', 'news', 'pushDevice', 'domain', 'brandedApp'] as $parameter) {
             Route::pattern($parameter, self::UUID_PATTERN);
         }
         Route::bind('wallet', fn (string $value) => WalletBinding::resolve($value));
@@ -121,6 +124,7 @@ final class EventOSServiceProvider extends ServiceProvider
         RateLimiter::for('pos-pin', fn (Request $request) => Limit::perMinute(10)->by('pos-pin:'.($request->user()?->getAuthIdentifier() ?? $request->ip())));
         RateLimiter::for('edge', fn (Request $request) => Limit::perMinute(1200)->by('edge:'.$request->bearerToken()));
         RateLimiter::for('event-content', fn (Request $request) => Limit::perMinute(120)->by('event-content:'.$request->ip()));
+        RateLimiter::for('domain-verify', fn (Request $request) => Limit::perMinute(10)->by('domain-verify:'.$request->user()?->id));
         RateLimiter::for('push-register', fn (Request $request) => Limit::perMinute(20)->by('push-register:'.$request->ip()));
         RateLimiter::for('create-organization', fn (Request $request) => Limit::perHour(10)->by('org:'.$request->user()?->id));
     }
