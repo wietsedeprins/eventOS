@@ -54,7 +54,7 @@ jobs:
           channel: stable
           cache: true
       - run: flutter build apk --release --dart-define=API_BASE_URL=${{ vars.VISITOR_API_BASE_URL || 'https://api.eventos.example/api/v1' }}
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: visitor-app-android
           path: apps/visitor-app/build/app/outputs/flutter-apk/app-release.apk

@@ -228,7 +228,7 @@ jobs:
           channel: stable
           cache: true
       - run: flutter build apk --release --dart-define=EVENTOS_API=${{ vars.POS_API_BASE_URL || 'https://api.eventos.example/api/v1/' }}
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: pos-app-android
           path: apps/pos-app/build/app/outputs/flutter-apk/app-release.apk
