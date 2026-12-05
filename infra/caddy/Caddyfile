@@ -1,0 +1,120 @@
+# EventOS edge (production and staging) – docs/OPERATIONS.md §2.
+#
+# TLS: automatic (ACME) for the platform hosts; on-demand for verified customer domains only.
+# Caddy asks the backend before every new certificate; without EVENTOS_TLS_ASK_TOKEN the backend
+# refuses every domain (docs/WHITE-LABEL.md §4), so there is no open fallback.
+{
+	email {$ACME_EMAIL}
+	on_demand_tls {
+		ask http://127.0.0.1:8081/api/v1/public/tls-allowed?token={$EVENTOS_TLS_ASK_TOKEN}
+	}
+	servers {
+		# Only the Docker network may set X-Forwarded-For (e.g. an upstream load balancer).
+		trusted_proxies static private_ranges
+	}
+	log {
+		output stdout
+		format json
+	}
+}
+
+(laravel) {
+	# Laravel's front controller lives in the api container; Caddy has no PHP files of its own.
+	php_fastcgi api:9000 {
+		root /var/www/backend/public
+		trusted_proxies private_ranges
+	}
+}
+
+(public_storage) {
+	# Logos, icons and welcome images (public by design, docs/WHITE-LABEL.md §2).
+	handle_path /storage/* {
+		root * /srv/storage
+		header Cache-Control "public, max-age=3600"
+		header X-Content-Type-Options nosniff
+		file_server
+	}
+}
+
+(spa) {
+	encode zstd gzip
+	import public_storage
+	@backend path /api/* /sanctum/*
+	handle @backend {
+		import laravel
+	}
+	handle {
+		root * /srv/{args[0]}
+		@assets path /assets/*
+		header @assets Cache-Control "public, max-age=31536000, immutable"
+		@pages not path /assets/*
+		header @pages Cache-Control "no-cache"
+		try_files {path} /index.html
+		file_server
+	}
+	header {
+		Strict-Transport-Security "max-age=63072000; includeSubDomains"
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=()"
+		Cross-Origin-Opener-Policy same-origin
+		# Inline styles: Vue style bindings. No inline scripts, no third-party origins.
+		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+		-Server
+	}
+}
+
+# Internal only: the on-demand TLS ask endpoint (bound to the container's loopback).
+http://127.0.0.1:8081 {
+	bind 127.0.0.1
+	import laravel
+}
+
+# The platform hosts each get their own certificate policy ("tls <email>"). Without it they would
+# fall under the on-demand catch-all below, ask the backend for permission and be refused.
+
+# API for the apps, POS, Local Servers and PSP webhooks.
+{$EVENTOS_API_HOST} {
+	tls {$ACME_EMAIL}
+	encode zstd gzip
+	request_body {
+		max_size 4MB
+	}
+	import public_storage
+	import laravel
+	header {
+		Strict-Transport-Security "max-age=63072000; includeSubDomains"
+		-Server
+	}
+}
+
+# Organizer Portal.
+{$EVENTOS_PORTAL_HOST} {
+	tls {$ACME_EMAIL}
+	request_body {
+		max_size 4MB
+	}
+	import spa organizer-portal
+}
+
+# Platform Admin: only from the allow-listed networks (VPN/office); everyone else gets 404.
+# The first matching handle wins, so this one must stay above the import.
+{$EVENTOS_ADMIN_HOST} {
+	tls {$ACME_EMAIL}
+	@outside not client_ip {$EVENTOS_ADMIN_ALLOW_CIDRS}
+	handle @outside {
+		respond 404
+	}
+	import spa platform-admin
+}
+
+# Verified customer domains (portal / visitor web). Certificates only after the backend says yes.
+https:// {
+	tls {
+		on_demand
+	}
+	request_body {
+		max_size 4MB
+	}
+	import spa organizer-portal
+}

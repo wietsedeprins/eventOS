@@ -9,6 +9,7 @@ use EventOS\Modules\Identity\Authorization\CredentialRevoker;
 use EventOS\Modules\Identity\Enums\UserStatus;
 use EventOS\Modules\Identity\Http\Resources\UserResource;
 use EventOS\Modules\Identity\Models\User;
+use EventOS\Modules\Privacy\AccessLog;
 use EventOS\Modules\Tenancy\Models\Membership;
 use EventOS\Shared\Exceptions\DomainRuleViolation;
 use Illuminate\Http\JsonResponse;
@@ -41,8 +42,10 @@ final class AdminUserController
     }
 
     /** User detail with all organization memberships (cross-tenant, Platform Admin only). */
-    public function show(Request $request, User $user): JsonResponse
+    public function show(Request $request, User $user, AccessLog $access): JsonResponse
     {
+        $access->record('user', $user->uuid, 'view', 1, null);
+
         $memberships = Membership::acrossTenants()
             ->with(['organization', 'role'])
             ->where('user_id', $user->id)

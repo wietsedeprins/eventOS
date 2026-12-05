@@ -1,0 +1,72 @@
+name: security
+
+# Dependency and secret scanning (docs/SECURITY.md §4.5). Runs on every pull request, on main
+# and weekly, so a newly published advisory for an unchanged dependency is still noticed.
+#  - composer audit: PHP packages of the backend;
+#  - pnpm audit --prod: what ships in the SPAs (dev tooling is reported separately, not blocking);
+#  - osv-scanner: the Dart/Flutter lockfiles (visitor app, POS app, Local Server, offline package);
+#  - gitleaks: secrets committed anywhere in the history.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '17 5 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  php:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: apps/backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          coverage: none
+      - run: composer audit --locked --no-interaction
+
+  node:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Production dependencies (blocking)
+        run: pnpm audit --prod --audit-level=low
+      - name: All dependencies incl. dev tooling (report only)
+        run: pnpm audit || true
+
+  dart:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install osv-scanner
+        run: |
+          curl -fsSL -o osv-scanner https://github.com/google/osv-scanner/releases/download/v2.2.2/osv-scanner_linux_amd64
+          chmod +x osv-scanner
+      - name: Scan Dart lockfiles
+        run: |
+          set -e
+          for lock in $(git ls-files '*pubspec.lock'); do
+            echo "== $lock"
+            ./osv-scanner scan source --lockfile "$lock"
+          done
+
+  secrets:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -119,4 +119,39 @@ return [
         'cname_target' => env('EVENTOS_CUSTOM_DOMAIN_TARGET', 'custom.eventos.app'),
         'tls_ask_token' => env('EVENTOS_TLS_ASK_TOKEN', ''),
     ],
+
+    /*
+    | Operations (docs/OPERATIONS.md). health_token: needed for the detailed health report
+    | (monitoring); without it only the public liveness answer is given. Heartbeats older than
+    | their max age make the health report degraded (scheduler: minutes, backup: hours).
+    */
+    'operations' => [
+        'health_token' => env('EVENTOS_HEALTH_TOKEN', ''),
+        'backup_recipient' => env('EVENTOS_BACKUP_RECIPIENT', ''),
+        'heartbeats' => [
+            'scheduler' => (int) env('EVENTOS_HEARTBEAT_SCHEDULER_MAX_MINUTES', 5),
+            'backup' => (int) env('EVENTOS_HEARTBEAT_BACKUP_MAX_MINUTES', 26 * 60),
+            'reconciliation' => (int) env('EVENTOS_HEARTBEAT_RECONCILIATION_MAX_MINUTES', 26 * 60),
+            'privacy_prune' => (int) env('EVENTOS_HEARTBEAT_PRIVACY_PRUNE_MAX_MINUTES', 26 * 60),
+            // Monthly restore test (docs/OPERATIONS.md §4): 32 days. Set to 0 to stop monitoring it.
+            'restore_test' => (int) env('EVENTOS_HEARTBEAT_RESTORE_TEST_MAX_MINUTES', 32 * 24 * 60),
+        ],
+        'max_failed_jobs' => (int) env('EVENTOS_HEALTH_MAX_FAILED_JOBS', 0),
+        'max_queue_backlog' => (int) env('EVENTOS_HEALTH_MAX_QUEUE_BACKLOG', 1000),
+    ],
+
+    /*
+    | Retention of personal data (docs/GDPR.md §3), applied daily by eventos:privacy:prune.
+    | Financial records (ledger, payments, refunds, sales) are kept 7 years by law and are never
+    | pruned here. visitor_inactive_months: anonymise visitor accounts without login and without
+    | money owed after this many months; null = off (a decision per controller, see GDPR.md).
+    */
+    'privacy' => [
+        'access_log_months' => (int) env('EVENTOS_RETENTION_ACCESS_LOG_MONTHS', 24),
+        'audit_ip_months' => (int) env('EVENTOS_RETENTION_AUDIT_IP_MONTHS', 12),
+        'push_device_inactive_months' => (int) env('EVENTOS_RETENTION_PUSH_DEVICE_MONTHS', 12),
+        'token_grace_days' => (int) env('EVENTOS_RETENTION_TOKEN_GRACE_DAYS', 30),
+        // Empty or unset = never. A value below 6 months is refused by the prune command.
+        'visitor_inactive_months' => filled(env('EVENTOS_RETENTION_VISITOR_INACTIVE_MONTHS')) ? (int) env('EVENTOS_RETENTION_VISITOR_INACTIVE_MONTHS') : null,
+    ],
 ];

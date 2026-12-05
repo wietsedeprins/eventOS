@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace EventOS\Modules\Payments\Console;
 
 use EventOS\Modules\Edge\Actions\ManageAllocations;
+use EventOS\Modules\Operations\Heartbeats;
 use EventOS\Modules\Payments\Actions\ApplyPaymentUpdate;
 use EventOS\Modules\Payments\Actions\RequestWalletRefund;
 use EventOS\Modules\Payments\Data\ProviderPayment;
@@ -20,6 +21,7 @@ use EventOS\Modules\Wallet\Actions\ManageReservations;
 use EventOS\Modules\Wallet\Models\WalletReservation;
 use EventOS\Shared\Tenancy\TenantContext;
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\Log;
 use Throwable;
 
 /**
@@ -36,12 +38,13 @@ final class FinanceMaintenanceCommand extends Command
 
     protected $description = 'Expire open payments, retry pending refunds, release expired reservations (and reconcile).';
 
-    public function handle(TenantContext $tenant, PaymentProviderManager $providers, ApplyPaymentUpdate $apply, RequestWalletRefund $refunds, ManageReservations $reservations, ManageAllocations $allocations, Reconciler $reconciler): int
+    public function handle(TenantContext $tenant, PaymentProviderManager $providers, ApplyPaymentUpdate $apply, RequestWalletRefund $refunds, ManageReservations $reservations, ManageAllocations $allocations, Reconciler $reconciler, Heartbeats $heartbeats): int
     {
         $counts = ['payments' => 0, 'refunds' => 0, 'reservations' => 0, 'reconciliations' => 0];
+        $discrepancies = 0;
 
         foreach (Organization::query()->orderBy('id')->cursor() as $organization) {
-            $tenant->runAs($organization, function () use (&$counts, $providers, $apply, $refunds, $reservations, $allocations, $reconciler): void {
+            $tenant->runAs($organization, function () use (&$counts, &$discrepancies, $organization, $providers, $apply, $refunds, $reservations, $allocations, $reconciler): void {
                 PaymentIntent::query()
                     ->whereIn('status', [PaymentIntentStatus::Created->value, PaymentIntentStatus::Pending->value])
                     ->where('expires_at', '<', now())
@@ -85,11 +88,19 @@ final class FinanceMaintenanceCommand extends Command
                 if ($this->option('reconcile')) {
                     $run = $reconciler->run();
                     $counts['reconciliations']++;
+                    $discrepancies += $run->discrepancy_count;
                     if ($run->discrepancy_count > 0) {
                         $this->warn("Reconciliation {$run->uuid}: {$run->discrepancy_count} discrepancies.");
+                        // Alerting reads critical log lines (docs/OPERATIONS.md §4). Ids and counts only.
+                        Log::critical('finance.reconciliation_discrepancies', ['reconciliation' => $run->uuid, 'organization' => $organization->uuid, 'count' => $run->discrepancy_count]);
                     }
                 }
             });
+        }
+
+        if ($this->option('reconcile')) {
+            // Reached only when every organization was reconciled (an exception stops the run).
+            $heartbeats->beat('reconciliation', ['organizations' => $counts['reconciliations'], 'discrepancies' => $discrepancies]);
         }
 
         $this->info(sprintf('Payments closed: %d, refunds retried: %d, reservations released: %d, reconciliations: %d.', ...array_values($counts)));

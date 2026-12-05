@@ -1,0 +1,19 @@
+# Build context for infra/docker/*.Dockerfile – keep secrets, dependencies and build output out.
+**/.env
+**/.env.*
+!**/.env.example
+**/node_modules
+**/vendor
+**/dist
+**/.dart_tool
+**/build
+.git
+.demo-shots
+e2e/test-results
+e2e/playwright-report
+apps/backend/storage/logs/*
+apps/backend/storage/framework/*/*
+apps/backend/bootstrap/cache/*.php
+apps/pos-app
+apps/visitor-app
+apps/local-server

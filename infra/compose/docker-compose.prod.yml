@@ -1,0 +1,132 @@
+# EventOS production stack (single host or app host + data host) – docs/OPERATIONS.md.
+#
+#   cp infra/compose/prod.env.example infra/compose/.env           # compose settings (hosts, image tag)
+#   cp apps/backend/.env.example /etc/eventos/backend.env          # Laravel settings, chmod 600
+#   docker compose -f infra/compose/docker-compose.prod.yml --env-file infra/compose/.env run --rm migrate
+#   docker compose -f infra/compose/docker-compose.prod.yml --env-file infra/compose/.env up -d
+#
+# A deployment to production is never automatic: see docs/DEPLOYMENT-MANUAL.md and docs/GO-LIVE.md.
+name: ${EVENTOS_STACK:-eventos-prod}
+
+x-backend: &backend
+  image: ${EVENTOS_REGISTRY:-ghcr.io/eventos}/eventos-backend:${EVENTOS_VERSION:?set EVENTOS_VERSION to an immutable tag}
+  env_file: ${EVENTOS_BACKEND_ENV:-/etc/eventos/backend.env}
+  environment:
+    DB_HOST: mariadb
+    REDIS_HOST: redis
+    # stderr (JSON) for the log collector; "stack" with LOG_STACK=stderr,slack adds alerting.
+    LOG_CHANNEL: ${EVENTOS_LOG_CHANNEL:-stderr}
+    LOG_STDERR_FORMATTER: Monolog\Formatter\JsonFormatter
+  read_only: true
+  tmpfs:
+    - /tmp
+    - /var/www/backend/storage/framework/cache:uid=82,gid=82
+    - /var/www/backend/storage/framework/sessions:uid=82,gid=82
+    - /var/www/backend/storage/framework/views:uid=82,gid=82
+    - /var/www/backend/storage/logs:uid=82,gid=82
+    - /var/www/backend/bootstrap/cache:uid=82,gid=82
+  volumes:
+    - public_storage:/var/www/backend/storage/app/public
+    - private_storage:/var/www/backend/storage/app/private
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: [ALL]
+  restart: unless-stopped
+  networks: [app, data]
+  logging: &logging
+    driver: json-file
+    options: { max-size: "50m", max-file: "5" }
+  depends_on:
+    mariadb: { condition: service_healthy }
+    redis: { condition: service_healthy }
+
+services:
+  api:
+    <<: *backend
+    healthcheck:
+      test: ["CMD-SHELL", "php -r 'exit(fsockopen(\"127.0.0.1\", 9000) ? 0 : 1);'"]
+      interval: 10s
+      retries: 5
+
+  worker:
+    <<: *backend
+    command: ["php", "artisan", "queue:work", "--queue=default", "--tries=3", "--max-time=3600", "--sleep=1"]
+    deploy: { replicas: "${EVENTOS_WORKERS:-2}" }
+    stop_grace_period: 60s
+
+  scheduler:
+    # Exactly one instance: the schedule writes the scheduler heartbeat every minute.
+    <<: *backend
+    command: ["php", "artisan", "schedule:work"]
+
+  migrate:
+    # One-off: run before switching the app to a new version (expand–migrate–contract).
+    <<: *backend
+    command: ["php", "artisan", "migrate", "--force", "--isolated"]
+    restart: "no"
+    profiles: [tools]
+
+  edge:
+    image: ${EVENTOS_REGISTRY:-ghcr.io/eventos}/eventos-edge:${EVENTOS_VERSION}
+    ports: ["80:80", "443:443", "443:443/udp"]
+    environment:
+      ACME_EMAIL: ${ACME_EMAIL:?}
+      EVENTOS_API_HOST: ${EVENTOS_API_HOST:?}
+      EVENTOS_PORTAL_HOST: ${EVENTOS_PORTAL_HOST:?}
+      EVENTOS_ADMIN_HOST: ${EVENTOS_ADMIN_HOST:?}
+      EVENTOS_ADMIN_ALLOW_CIDRS: ${EVENTOS_ADMIN_ALLOW_CIDRS:?set the VPN/office ranges for the admin}
+      EVENTOS_TLS_ASK_TOKEN: ${EVENTOS_TLS_ASK_TOKEN:-}
+    volumes:
+      - caddy_data:/data
+      - caddy_config:/config
+      - public_storage:/srv/storage:ro
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    restart: unless-stopped
+    networks: [app]
+    logging: *logging
+    depends_on: [api]
+
+  mariadb:
+    image: mariadb:11.4
+    command: ["--log-bin=binlog", "--binlog-format=ROW", "--expire-logs-days=8", "--innodb-buffer-pool-size=${MARIADB_BUFFER_POOL:-2G}", "--max-connections=300"]
+    environment:
+      MARIADB_DATABASE: ${DB_DATABASE:-eventos}
+      MARIADB_USER: ${DB_USERNAME:-eventos}
+      MARIADB_PASSWORD: ${DB_PASSWORD:?}
+      MARIADB_ROOT_PASSWORD: ${MARIADB_ROOT_PASSWORD:?}
+      MARIADB_AUTO_UPGRADE: "1"
+    volumes: [mariadb:/var/lib/mysql]
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 10s
+      retries: 30
+    restart: unless-stopped
+    networks: [data]
+    logging: *logging
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes", "--requirepass", "${REDIS_PASSWORD:?}", "--maxmemory-policy", "noeviction"]
+    volumes: [redis:/data]
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a \"$$REDIS_PASSWORD\" --no-auth-warning ping | grep -q PONG"]
+      interval: 10s
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+    restart: unless-stopped
+    networks: [data]
+    logging: *logging
+
+networks:
+  app: {}             # edge ↔ api; outbound for PSP, mail and push
+  data:
+    internal: true    # MariaDB and Redis: no internet, no published ports
+
+volumes:
+  mariadb:
+  redis:
+  public_storage:
+  private_storage:
+  caddy_data:
+  caddy_config:

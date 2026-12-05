@@ -15,3 +15,9 @@ Schedule::command('eventos:finance:maintain --reconcile')->dailyAt('04:30')->wit
 // SaaS: end expired trials and record yesterday's usage per customer (docs/SAAS.md).
 Schedule::command('eventos:billing:expire-trials')->hourly()->withoutOverlapping();
 Schedule::command('eventos:usage:snapshot')->dailyAt('00:20')->withoutOverlapping();
+
+// Operations: proves the scheduler runs (a stale heartbeat makes /health fail, docs/OPERATIONS.md).
+Schedule::command('eventos:ops:heartbeat scheduler')->everyMinute();
+
+// GDPR retention (docs/GDPR.md §3): personal data that is no longer needed.
+Schedule::command('eventos:privacy:prune')->dailyAt('03:40')->withoutOverlapping();
