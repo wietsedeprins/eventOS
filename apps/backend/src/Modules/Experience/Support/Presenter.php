@@ -14,6 +14,7 @@ use EventOS\Modules\Experience\Models\Performance;
 use EventOS\Modules\Experience\Models\PushNotification;
 use EventOS\Modules\Experience\Models\Stage;
 use EventOS\Modules\Tenancy\Models\Branding;
+use EventOS\Shared\Branding\Typography;
 
 /**
  * JSON shape of the experience content, shared by the organizer API and the public bundle.
@@ -28,7 +29,16 @@ final class Presenter
             'default_locale' => $s->default_locale,
             'locales' => $s->locales,
             'branding' => self::branding($s, $organizationBranding),
-            'event_branding' => ['primary_color' => $s->primary_color, 'accent_color' => $s->accent_color, 'logo_url' => $s->logoUrl()],
+            'event_branding' => [
+                'primary_color' => $s->primary_color,
+                'accent_color' => $s->accent_color,
+                'logo_url' => $s->logoUrl(),
+                'font_family' => $s->font_family,
+                'heading_font_family' => $s->heading_font_family,
+                'welcome_title' => (object) ($s->welcome_title ?? []),
+                'welcome_text' => (object) ($s->welcome_text ?? []),
+                'welcome_image_url' => $s->welcomeImageUrl(),
+            ],
             'contact' => self::contact($s->contact),
             'content_version' => $s->content_version,
             'content_updated_at' => $s->content_updated_at?->toIso8601ZuluString(),
@@ -36,9 +46,9 @@ final class Presenter
     }
 
     /**
-     * Effective branding: the event's own colors and logo, else the organization's.
+     * Effective branding: each field of the event's own branding, else the organization's.
      *
-     * @return array{display_name: string|null, primary_color: string, accent_color: string, logo_url: string|null}
+     * @return array<string, mixed>
      */
     public static function branding(?EventExperience $s, ?Branding $organizationBranding): array
     {
@@ -49,6 +59,15 @@ final class Presenter
             'primary_color' => $s?->primary_color ?? $org['primary_color'],
             'accent_color' => $s?->accent_color ?? $org['accent_color'],
             'logo_url' => $s?->logoUrl() ?? $org['logo_url'],
+            'typography' => $s?->font_family !== null || $s?->heading_font_family !== null
+                ? Typography::present($s->font_family ?? $org['typography']['font_family'], $s->heading_font_family ?? ($s->font_family !== null ? null : $org['typography']['heading_font_family']))
+                : $org['typography'],
+            'welcome' => [
+                'title' => ($s?->welcome_title ?? []) !== [] ? (object) $s->welcome_title : $org['welcome']['title'],
+                'text' => ($s?->welcome_text ?? []) !== [] ? (object) $s->welcome_text : $org['welcome']['text'],
+                'image_url' => $s?->welcomeImageUrl() ?? $org['welcome']['image_url'],
+            ],
+            'app_icon_url' => $org['app_icon_url'],
         ];
     }
 

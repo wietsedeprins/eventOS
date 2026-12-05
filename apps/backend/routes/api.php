@@ -18,8 +18,13 @@
 */
 
 use EventOS\Modules\Audit\Http\Controllers\AuditLogController;
+use EventOS\Modules\Billing\Http\Controllers\Admin\AdminCustomerController;
+use EventOS\Modules\Billing\Http\Controllers\Admin\AdminEntitlementController;
+use EventOS\Modules\Billing\Http\Controllers\Admin\AdminFinanceController;
+use EventOS\Modules\Billing\Http\Controllers\Admin\AdminInvoiceController;
 use EventOS\Modules\Billing\Http\Controllers\Admin\AdminPlanController;
 use EventOS\Modules\Billing\Http\Controllers\Admin\AdminSubscriptionController;
+use EventOS\Modules\Billing\Http\Controllers\EntitlementController;
 use EventOS\Modules\Billing\Http\Controllers\SubscriptionController;
 use EventOS\Modules\Catalog\Http\Controllers\ProductCategoryController;
 use EventOS\Modules\Catalog\Http\Controllers\ProductController;
@@ -189,6 +194,8 @@ Route::prefix('v1')->middleware('throttle:api')->group(function (): void {
             Route::patch('branding', [BrandingController::class, 'update'])->name('branding.update');
             Route::post('branding/logo', [BrandingController::class, 'uploadLogo'])->name('branding.logo.store');
             Route::delete('branding/logo', [BrandingController::class, 'deleteLogo'])->name('branding.logo.destroy');
+            Route::post('branding/{kind}', [BrandingController::class, 'uploadImage'])->where('kind', 'app-icon|welcome-image')->name('branding.images.store');
+            Route::delete('branding/{kind}', [BrandingController::class, 'deleteImage'])->where('kind', 'app-icon|welcome-image')->name('branding.images.destroy');
 
             Route::get('roles', [RoleController::class, 'index'])->name('roles.index');
 
@@ -201,6 +208,9 @@ Route::prefix('v1')->middleware('throttle:api')->group(function (): void {
             Route::delete('invitations/{invitation}', [InvitationController::class, 'destroy'])->name('invitations.destroy');
 
             Route::get('subscription', [SubscriptionController::class, 'show'])->name('subscription.show');
+            Route::get('entitlements', [EntitlementController::class, 'show'])->name('entitlements.show');
+            Route::get('usage', [EntitlementController::class, 'usage'])->name('usage.show');
+            Route::get('plans', [EntitlementController::class, 'plans'])->name('plans.index');
             Route::get('audit-logs', [AuditLogController::class, 'index'])->name('audit-logs.index');
 
             Route::get('events', [EventController::class, 'index'])->name('events.index');
@@ -222,42 +232,42 @@ Route::prefix('v1')->middleware('throttle:api')->group(function (): void {
             Route::get('events/{event}/wallets/{eventWallet}/transactions', [EventWalletController::class, 'transactions'])->whereUuid('eventWallet')->name('events.wallets.transactions');
             Route::post('events/{event}/wallets/{eventWallet}/block', [EventWalletController::class, 'block'])->whereUuid('eventWallet')->name('events.wallets.block');
             Route::post('events/{event}/wallets/{eventWallet}/unblock', [EventWalletController::class, 'unblock'])->whereUuid('eventWallet')->name('events.wallets.unblock');
-            Route::post('events/{event}/wallets/{eventWallet}/topups', [EventWalletController::class, 'topup'])->whereUuid('eventWallet')->name('events.wallets.topups.store');
+            Route::post('events/{event}/wallets/{eventWallet}/topups', [EventWalletController::class, 'topup'])->whereUuid('eventWallet')->middleware('module:cashless')->name('events.wallets.topups.store');
             Route::post('events/{event}/wallets/{eventWallet}/refunds', [RefundController::class, 'wallet'])->whereUuid('eventWallet')->name('events.wallets.refunds.store');
             Route::get('events/{event}/refunds', [RefundController::class, 'index'])->name('events.refunds.index');
             Route::get('events/{event}/finance/report', [FinanceController::class, 'report'])->name('events.finance.report');
             Route::get('events/{event}/finance/revenue', [FinanceController::class, 'revenue'])->name('events.finance.revenue');
 
             // Product catalog (event.catalog.view / event.catalog.manage)
-            Route::get('events/{event}/product-categories', [ProductCategoryController::class, 'index'])->name('events.product-categories.index');
-            Route::post('events/{event}/product-categories', [ProductCategoryController::class, 'store'])->name('events.product-categories.store');
-            Route::patch('events/{event}/product-categories/{category}', [ProductCategoryController::class, 'update'])->whereUuid('category')->name('events.product-categories.update');
-            Route::delete('events/{event}/product-categories/{category}', [ProductCategoryController::class, 'destroy'])->whereUuid('category')->name('events.product-categories.destroy');
-            Route::get('events/{event}/products', [ProductController::class, 'index'])->name('events.products.index');
-            Route::post('events/{event}/products', [ProductController::class, 'store'])->name('events.products.store');
-            Route::get('events/{event}/products/{product}', [ProductController::class, 'show'])->whereUuid('product')->name('events.products.show');
-            Route::patch('events/{event}/products/{product}', [ProductController::class, 'update'])->whereUuid('product')->name('events.products.update');
-            Route::post('events/{event}/products/{product}/activate', [ProductController::class, 'activate'])->whereUuid('product')->name('events.products.activate');
-            Route::post('events/{event}/products/{product}/deactivate', [ProductController::class, 'deactivate'])->whereUuid('product')->name('events.products.deactivate');
-            Route::get('events/{event}/products/{product}/prices', [ProductController::class, 'prices'])->whereUuid('product')->name('events.products.prices.index');
-            Route::post('events/{event}/products/{product}/prices', [ProductController::class, 'setPrice'])->whereUuid('product')->name('events.products.prices.store');
-            Route::delete('events/{event}/products/{product}/prices/points-of-sale/{pointOfSale}', [ProductController::class, 'removePriceOverride'])->whereUuid(['product', 'pointOfSale'])->name('events.products.prices.override.destroy');
+            Route::get('events/{event}/product-categories', [ProductCategoryController::class, 'index'])->middleware('module:pos')->name('events.product-categories.index');
+            Route::post('events/{event}/product-categories', [ProductCategoryController::class, 'store'])->middleware('module:pos')->name('events.product-categories.store');
+            Route::patch('events/{event}/product-categories/{category}', [ProductCategoryController::class, 'update'])->whereUuid('category')->middleware('module:pos')->name('events.product-categories.update');
+            Route::delete('events/{event}/product-categories/{category}', [ProductCategoryController::class, 'destroy'])->whereUuid('category')->middleware('module:pos')->name('events.product-categories.destroy');
+            Route::get('events/{event}/products', [ProductController::class, 'index'])->middleware('module:pos')->name('events.products.index');
+            Route::post('events/{event}/products', [ProductController::class, 'store'])->middleware('module:pos')->name('events.products.store');
+            Route::get('events/{event}/products/{product}', [ProductController::class, 'show'])->whereUuid('product')->middleware('module:pos')->name('events.products.show');
+            Route::patch('events/{event}/products/{product}', [ProductController::class, 'update'])->whereUuid('product')->middleware('module:pos')->name('events.products.update');
+            Route::post('events/{event}/products/{product}/activate', [ProductController::class, 'activate'])->whereUuid('product')->middleware('module:pos')->name('events.products.activate');
+            Route::post('events/{event}/products/{product}/deactivate', [ProductController::class, 'deactivate'])->whereUuid('product')->middleware('module:pos')->name('events.products.deactivate');
+            Route::get('events/{event}/products/{product}/prices', [ProductController::class, 'prices'])->whereUuid('product')->middleware('module:pos')->name('events.products.prices.index');
+            Route::post('events/{event}/products/{product}/prices', [ProductController::class, 'setPrice'])->whereUuid('product')->middleware('module:pos')->name('events.products.prices.store');
+            Route::delete('events/{event}/products/{product}/prices/points-of-sale/{pointOfSale}', [ProductController::class, 'removePriceOverride'])->whereUuid(['product', 'pointOfSale'])->middleware('module:pos')->name('events.products.prices.override.destroy');
 
             // Points of sale, terminals and staff assignments (event.pos.manage)
-            Route::get('events/{event}/points-of-sale', [PointOfSaleController::class, 'index'])->name('events.points-of-sale.index');
-            Route::post('events/{event}/points-of-sale', [PointOfSaleController::class, 'store'])->name('events.points-of-sale.store');
-            Route::get('events/{event}/points-of-sale/{pointOfSale}', [PointOfSaleController::class, 'show'])->whereUuid('pointOfSale')->name('events.points-of-sale.show');
-            Route::patch('events/{event}/points-of-sale/{pointOfSale}', [PointOfSaleController::class, 'update'])->whereUuid('pointOfSale')->name('events.points-of-sale.update');
-            Route::get('events/{event}/points-of-sale/{pointOfSale}/products', [PointOfSaleController::class, 'products'])->whereUuid('pointOfSale')->name('events.points-of-sale.products.index');
-            Route::put('events/{event}/points-of-sale/{pointOfSale}/products', [PointOfSaleController::class, 'syncProducts'])->whereUuid('pointOfSale')->name('events.points-of-sale.products.sync');
-            Route::put('events/{event}/points-of-sale/{pointOfSale}/products/{product}', [PointOfSaleController::class, 'attachProduct'])->whereUuid(['pointOfSale', 'product'])->name('events.points-of-sale.products.attach');
-            Route::delete('events/{event}/points-of-sale/{pointOfSale}/products/{product}', [PointOfSaleController::class, 'detachProduct'])->whereUuid(['pointOfSale', 'product'])->name('events.points-of-sale.products.detach');
-            Route::get('events/{event}/points-of-sale/{pointOfSale}/terminals', [PointOfSaleController::class, 'terminals'])->whereUuid('pointOfSale')->name('events.points-of-sale.terminals.index');
-            Route::post('events/{event}/points-of-sale/{pointOfSale}/terminals', [PointOfSaleController::class, 'storeTerminal'])->whereUuid('pointOfSale')->name('events.points-of-sale.terminals.store');
+            Route::get('events/{event}/points-of-sale', [PointOfSaleController::class, 'index'])->middleware('module:pos')->name('events.points-of-sale.index');
+            Route::post('events/{event}/points-of-sale', [PointOfSaleController::class, 'store'])->middleware('module:pos')->name('events.points-of-sale.store');
+            Route::get('events/{event}/points-of-sale/{pointOfSale}', [PointOfSaleController::class, 'show'])->whereUuid('pointOfSale')->middleware('module:pos')->name('events.points-of-sale.show');
+            Route::patch('events/{event}/points-of-sale/{pointOfSale}', [PointOfSaleController::class, 'update'])->whereUuid('pointOfSale')->middleware('module:pos')->name('events.points-of-sale.update');
+            Route::get('events/{event}/points-of-sale/{pointOfSale}/products', [PointOfSaleController::class, 'products'])->whereUuid('pointOfSale')->middleware('module:pos')->name('events.points-of-sale.products.index');
+            Route::put('events/{event}/points-of-sale/{pointOfSale}/products', [PointOfSaleController::class, 'syncProducts'])->whereUuid('pointOfSale')->middleware('module:pos')->name('events.points-of-sale.products.sync');
+            Route::put('events/{event}/points-of-sale/{pointOfSale}/products/{product}', [PointOfSaleController::class, 'attachProduct'])->whereUuid(['pointOfSale', 'product'])->middleware('module:pos')->name('events.points-of-sale.products.attach');
+            Route::delete('events/{event}/points-of-sale/{pointOfSale}/products/{product}', [PointOfSaleController::class, 'detachProduct'])->whereUuid(['pointOfSale', 'product'])->middleware('module:pos')->name('events.points-of-sale.products.detach');
+            Route::get('events/{event}/points-of-sale/{pointOfSale}/terminals', [PointOfSaleController::class, 'terminals'])->whereUuid('pointOfSale')->middleware('module:pos')->name('events.points-of-sale.terminals.index');
+            Route::post('events/{event}/points-of-sale/{pointOfSale}/terminals', [PointOfSaleController::class, 'storeTerminal'])->whereUuid('pointOfSale')->middleware('module:pos')->name('events.points-of-sale.terminals.store');
             Route::patch('events/{event}/terminals/{terminal}', [PointOfSaleController::class, 'updateTerminal'])->whereUuid('terminal')->name('events.terminals.update');
-            Route::get('events/{event}/terminal-assignments', [TerminalAssignmentController::class, 'index'])->name('events.terminal-assignments.index');
-            Route::post('events/{event}/terminal-assignments', [TerminalAssignmentController::class, 'store'])->name('events.terminal-assignments.store');
-            Route::delete('events/{event}/terminal-assignments/{assignment}', [TerminalAssignmentController::class, 'destroy'])->whereUuid('assignment')->name('events.terminal-assignments.destroy');
+            Route::get('events/{event}/terminal-assignments', [TerminalAssignmentController::class, 'index'])->middleware('module:pos')->name('events.terminal-assignments.index');
+            Route::post('events/{event}/terminal-assignments', [TerminalAssignmentController::class, 'store'])->middleware('module:pos')->name('events.terminal-assignments.store');
+            Route::delete('events/{event}/terminal-assignments/{assignment}', [TerminalAssignmentController::class, 'destroy'])->whereUuid('assignment')->middleware('module:pos')->name('events.terminal-assignments.destroy');
 
             // Cash register (assigned staff; prices computed server-side)
             Route::get('events/{event}/pos/terminals', [PosController::class, 'terminals'])->name('events.pos.terminals');
@@ -274,13 +284,13 @@ Route::prefix('v1')->middleware('throttle:api')->group(function (): void {
 
             // Event network: local servers, POS devices, offline policy and offline payments (event.pos.manage)
             Route::get('events/{event}/edge/servers', [EdgeManagementController::class, 'servers'])->name('events.edge.servers.index');
-            Route::post('events/{event}/edge/servers', [EdgeManagementController::class, 'storeServer'])->name('events.edge.servers.store');
+            Route::post('events/{event}/edge/servers', [EdgeManagementController::class, 'storeServer'])->middleware('module:offline')->name('events.edge.servers.store');
             Route::post('events/{event}/edge/servers/{server}/revoke', [EdgeManagementController::class, 'revokeServer'])->whereUuid('server')->name('events.edge.servers.revoke');
             Route::get('events/{event}/edge/devices', [EdgeManagementController::class, 'devices'])->name('events.edge.devices.index');
-            Route::post('events/{event}/edge/devices', [EdgeManagementController::class, 'storeDevice'])->name('events.edge.devices.store');
+            Route::post('events/{event}/edge/devices', [EdgeManagementController::class, 'storeDevice'])->middleware('module:offline')->name('events.edge.devices.store');
             Route::post('events/{event}/edge/devices/{device}/revoke', [EdgeManagementController::class, 'revokeDevice'])->whereUuid('device')->name('events.edge.devices.revoke');
             Route::get('events/{event}/edge/policy', [EdgeManagementController::class, 'policy'])->name('events.edge.policy.show');
-            Route::put('events/{event}/edge/policy', [EdgeManagementController::class, 'updatePolicy'])->name('events.edge.policy.update');
+            Route::put('events/{event}/edge/policy', [EdgeManagementController::class, 'updatePolicy'])->middleware('module:offline')->name('events.edge.policy.update');
             Route::get('events/{event}/edge/status', [EdgeManagementController::class, 'status'])->name('events.edge.status');
             Route::get('events/{event}/edge/transactions', [EdgeManagementController::class, 'transactions'])->name('events.edge.transactions.index');
             Route::post('events/{event}/edge/transactions/{transaction}/resolve', [EdgeManagementController::class, 'resolve'])->whereUuid('transaction')->name('events.edge.transactions.resolve');
@@ -291,36 +301,38 @@ Route::prefix('v1')->middleware('throttle:api')->group(function (): void {
             Route::post('events/{event}/edge/allocations/{allocation}/recall', [EdgeManagementController::class, 'recall'])->whereUuid('allocation')->name('events.edge.allocations.recall');
 
             // Event experience: visitor app content (view: event.view, changes: event.content.manage)
-            Route::get('events/{event}/experience', [SettingsController::class, 'show'])->name('events.experience.show');
-            Route::patch('events/{event}/experience', [SettingsController::class, 'update'])->name('events.experience.update');
-            Route::post('events/{event}/experience/logo', [SettingsController::class, 'uploadLogo'])->name('events.experience.logo.store');
-            Route::delete('events/{event}/experience/logo', [SettingsController::class, 'deleteLogo'])->name('events.experience.logo.destroy');
-            Route::get('events/{event}/program', [ProgramController::class, 'index'])->name('events.program.index');
-            Route::post('events/{event}/stages', [ProgramController::class, 'storeStage'])->name('events.stages.store');
-            Route::patch('events/{event}/stages/{stage}', [ProgramController::class, 'updateStage'])->name('events.stages.update');
-            Route::delete('events/{event}/stages/{stage}', [ProgramController::class, 'destroyStage'])->name('events.stages.destroy');
-            Route::post('events/{event}/artists', [ProgramController::class, 'storeArtist'])->name('events.artists.store');
-            Route::patch('events/{event}/artists/{artist}', [ProgramController::class, 'updateArtist'])->name('events.artists.update');
-            Route::delete('events/{event}/artists/{artist}', [ProgramController::class, 'destroyArtist'])->name('events.artists.destroy');
-            Route::post('events/{event}/artists/{artist}/image', [ProgramController::class, 'uploadArtistImage'])->name('events.artists.image.store');
-            Route::delete('events/{event}/artists/{artist}/image', [ProgramController::class, 'deleteArtistImage'])->name('events.artists.image.destroy');
-            Route::post('events/{event}/performances', [ProgramController::class, 'storePerformance'])->name('events.performances.store');
-            Route::patch('events/{event}/performances/{performance}', [ProgramController::class, 'updatePerformance'])->name('events.performances.update');
-            Route::delete('events/{event}/performances/{performance}', [ProgramController::class, 'destroyPerformance'])->name('events.performances.destroy');
-            Route::get('events/{event}/info', [InfoController::class, 'index'])->name('events.info.index');
-            Route::post('events/{event}/info/reorder', [InfoController::class, 'reorder'])->name('events.info.reorder');
-            Route::post('events/{event}/info-pages', [InfoController::class, 'storeInfo'])->name('events.info-pages.store');
-            Route::patch('events/{event}/info-pages/{infoPage}', [InfoController::class, 'updateInfo'])->name('events.info-pages.update');
-            Route::delete('events/{event}/info-pages/{infoPage}', [InfoController::class, 'destroyInfo'])->name('events.info-pages.destroy');
-            Route::post('events/{event}/faq', [InfoController::class, 'storeFaq'])->name('events.faq.store');
-            Route::patch('events/{event}/faq/{faq}', [InfoController::class, 'updateFaq'])->name('events.faq.update');
-            Route::delete('events/{event}/faq/{faq}', [InfoController::class, 'destroyFaq'])->name('events.faq.destroy');
-            Route::get('events/{event}/news', [NewsController::class, 'index'])->name('events.news.index');
-            Route::post('events/{event}/news', [NewsController::class, 'store'])->name('events.news.store');
-            Route::patch('events/{event}/news/{news}', [NewsController::class, 'update'])->name('events.news.update');
-            Route::delete('events/{event}/news/{news}', [NewsController::class, 'destroy'])->name('events.news.destroy');
-            Route::get('events/{event}/push', [NewsController::class, 'pushes'])->name('events.push.index');
-            Route::post('events/{event}/push', [NewsController::class, 'sendPush'])->name('events.push.store');
+            Route::get('events/{event}/experience', [SettingsController::class, 'show'])->middleware('module:experience')->name('events.experience.show');
+            Route::patch('events/{event}/experience', [SettingsController::class, 'update'])->middleware('module:experience')->name('events.experience.update');
+            Route::post('events/{event}/experience/logo', [SettingsController::class, 'uploadLogo'])->middleware('module:experience')->name('events.experience.logo.store');
+            Route::delete('events/{event}/experience/logo', [SettingsController::class, 'deleteLogo'])->middleware('module:experience')->name('events.experience.logo.destroy');
+            Route::post('events/{event}/experience/welcome-image', [SettingsController::class, 'uploadWelcomeImage'])->middleware('module:experience')->name('events.experience.welcome-image.store');
+            Route::delete('events/{event}/experience/welcome-image', [SettingsController::class, 'deleteWelcomeImage'])->middleware('module:experience')->name('events.experience.welcome-image.destroy');
+            Route::get('events/{event}/program', [ProgramController::class, 'index'])->middleware('module:experience')->name('events.program.index');
+            Route::post('events/{event}/stages', [ProgramController::class, 'storeStage'])->middleware('module:experience')->name('events.stages.store');
+            Route::patch('events/{event}/stages/{stage}', [ProgramController::class, 'updateStage'])->middleware('module:experience')->name('events.stages.update');
+            Route::delete('events/{event}/stages/{stage}', [ProgramController::class, 'destroyStage'])->middleware('module:experience')->name('events.stages.destroy');
+            Route::post('events/{event}/artists', [ProgramController::class, 'storeArtist'])->middleware('module:experience')->name('events.artists.store');
+            Route::patch('events/{event}/artists/{artist}', [ProgramController::class, 'updateArtist'])->middleware('module:experience')->name('events.artists.update');
+            Route::delete('events/{event}/artists/{artist}', [ProgramController::class, 'destroyArtist'])->middleware('module:experience')->name('events.artists.destroy');
+            Route::post('events/{event}/artists/{artist}/image', [ProgramController::class, 'uploadArtistImage'])->middleware('module:experience')->name('events.artists.image.store');
+            Route::delete('events/{event}/artists/{artist}/image', [ProgramController::class, 'deleteArtistImage'])->middleware('module:experience')->name('events.artists.image.destroy');
+            Route::post('events/{event}/performances', [ProgramController::class, 'storePerformance'])->middleware('module:experience')->name('events.performances.store');
+            Route::patch('events/{event}/performances/{performance}', [ProgramController::class, 'updatePerformance'])->middleware('module:experience')->name('events.performances.update');
+            Route::delete('events/{event}/performances/{performance}', [ProgramController::class, 'destroyPerformance'])->middleware('module:experience')->name('events.performances.destroy');
+            Route::get('events/{event}/info', [InfoController::class, 'index'])->middleware('module:experience')->name('events.info.index');
+            Route::post('events/{event}/info/reorder', [InfoController::class, 'reorder'])->middleware('module:experience')->name('events.info.reorder');
+            Route::post('events/{event}/info-pages', [InfoController::class, 'storeInfo'])->middleware('module:experience')->name('events.info-pages.store');
+            Route::patch('events/{event}/info-pages/{infoPage}', [InfoController::class, 'updateInfo'])->middleware('module:experience')->name('events.info-pages.update');
+            Route::delete('events/{event}/info-pages/{infoPage}', [InfoController::class, 'destroyInfo'])->middleware('module:experience')->name('events.info-pages.destroy');
+            Route::post('events/{event}/faq', [InfoController::class, 'storeFaq'])->middleware('module:experience')->name('events.faq.store');
+            Route::patch('events/{event}/faq/{faq}', [InfoController::class, 'updateFaq'])->middleware('module:experience')->name('events.faq.update');
+            Route::delete('events/{event}/faq/{faq}', [InfoController::class, 'destroyFaq'])->middleware('module:experience')->name('events.faq.destroy');
+            Route::get('events/{event}/news', [NewsController::class, 'index'])->middleware('module:experience')->name('events.news.index');
+            Route::post('events/{event}/news', [NewsController::class, 'store'])->middleware('module:experience')->name('events.news.store');
+            Route::patch('events/{event}/news/{news}', [NewsController::class, 'update'])->middleware('module:experience')->name('events.news.update');
+            Route::delete('events/{event}/news/{news}', [NewsController::class, 'destroy'])->middleware('module:experience')->name('events.news.destroy');
+            Route::get('events/{event}/push', [NewsController::class, 'pushes'])->middleware('module:push')->name('events.push.index');
+            Route::post('events/{event}/push', [NewsController::class, 'sendPush'])->middleware('module:push')->name('events.push.store');
 
             Route::get('finance/reconciliations', [FinanceController::class, 'reconciliations'])->name('finance.reconciliations.index');
             Route::get('finance/revenue', [FinanceController::class, 'organizationRevenue'])->name('finance.revenue');
@@ -345,6 +357,23 @@ Route::prefix('v1')->middleware('throttle:api')->group(function (): void {
             Route::post('organizations/{organization}/status', [AdminOrganizationController::class, 'changeStatus'])->name('organizations.status');
             Route::get('organizations/{organization}/subscriptions', [AdminSubscriptionController::class, 'index'])->name('organizations.subscriptions.index');
             Route::post('organizations/{organization}/subscriptions', [AdminSubscriptionController::class, 'store'])->name('organizations.subscriptions.store');
+            Route::post('organizations/{organization}/subscription/status', [AdminSubscriptionController::class, 'changeStatus'])->name('organizations.subscription.status');
+            Route::put('organizations/{organization}/modules/{module}', [AdminEntitlementController::class, 'module'])->where('module', '[a-z_]{2,32}')->name('organizations.modules.update');
+            Route::put('organizations/{organization}/limits/{limit}', [AdminEntitlementController::class, 'limit'])->where('limit', '[a-z_]{2,32}')->name('organizations.limits.update');
+            Route::get('organizations/{organization}/usage', [AdminEntitlementController::class, 'usage'])->name('organizations.usage');
+
+            Route::get('customers', [AdminCustomerController::class, 'index'])->name('customers.index');
+            Route::get('customers/{organization}', [AdminCustomerController::class, 'show'])->name('customers.show');
+            Route::get('finance', AdminFinanceController::class)->name('finance');
+
+            Route::get('invoices', [AdminInvoiceController::class, 'index'])->name('invoices.index');
+            Route::post('invoices/prepare', [AdminInvoiceController::class, 'prepare'])->name('invoices.prepare');
+            Route::get('invoices/export', [AdminInvoiceController::class, 'export'])->name('invoices.export');
+            Route::get('invoices/{draft}', [AdminInvoiceController::class, 'show'])->whereUuid('draft')->name('invoices.show');
+            Route::post('invoices/{draft}/approve', [AdminInvoiceController::class, 'approve'])->whereUuid('draft')->name('invoices.approve');
+            Route::post('invoices/{draft}/void', [AdminInvoiceController::class, 'void'])->whereUuid('draft')->name('invoices.void');
+            Route::post('invoices/{draft}/adjustments', [AdminInvoiceController::class, 'addAdjustment'])->whereUuid('draft')->name('invoices.adjustments.store');
+            Route::delete('invoices/{draft}/adjustments/{line}', [AdminInvoiceController::class, 'removeAdjustment'])->whereUuid('draft')->whereNumber('line')->name('invoices.adjustments.destroy');
 
             Route::get('plans', [AdminPlanController::class, 'index'])->name('plans.index');
             Route::post('plans', [AdminPlanController::class, 'store'])->name('plans.store');

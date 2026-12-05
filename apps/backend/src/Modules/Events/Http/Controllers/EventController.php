@@ -14,6 +14,7 @@ use EventOS\Modules\Events\Http\Resources\EventResource;
 use EventOS\Modules\Events\Models\Event;
 use EventOS\Modules\Tenancy\Models\Organization;
 use EventOS\Shared\Exceptions\DomainRuleViolation;
+use EventOS\Shared\Saas\Entitlements;
 use EventOS\Shared\Tenancy\TenantContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -29,6 +30,7 @@ final class EventController
     public function __construct(
         private readonly AuditLogger $audit,
         private readonly TenantContext $tenant,
+        private readonly Entitlements $entitlements,
     ) {}
 
     public function index(Request $request, Organization $organization, EventAccess $access): AnonymousResourceCollection
@@ -57,6 +59,9 @@ final class EventController
     public function store(StoreEventRequest $request, Organization $organization): JsonResponse
     {
         $event = DB::transaction(function () use ($request, $organization): Event {
+            $this->entitlements->lockOrganization($organization->id);
+            $this->entitlements->ensureWithinLimit($organization->id, Entitlements::LIMIT_EVENTS);
+
             $data = $request->validated();
             $event = new Event($data);
             $event->slug = $this->uniqueSlug($data['slug'] ?? null, $data['name']);

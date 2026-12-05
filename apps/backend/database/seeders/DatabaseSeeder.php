@@ -14,12 +14,15 @@ class DatabaseSeeder extends Seeder
         $roles->sync();
 
         $plans = [
-            ['key' => 'starter', 'name' => 'Starter', 'price_monthly' => 0, 'trial_days' => 30, 'is_default' => true,
-                'limits' => ['max_events' => 2, 'max_members' => 5]],
-            ['key' => 'pro', 'name' => 'Pro', 'price_monthly' => 14900, 'trial_days' => 0, 'is_default' => false,
-                'limits' => ['max_events' => 20, 'max_members' => 50]],
-            ['key' => 'enterprise', 'name' => 'Enterprise', 'price_monthly' => 0, 'trial_days' => 0, 'is_default' => false,
-                'limits' => []],
+            ['key' => 'starter', 'name' => 'Starter', 'price_monthly' => 0, 'trial_days' => 30, 'is_default' => true, 'sort_order' => 10,
+                'limits' => ['max_events' => 2, 'max_members' => 5, 'max_terminals' => 5],
+                'modules' => ['pos', 'cashless', 'experience'], 'transaction_fee_bps' => 200],
+            ['key' => 'pro', 'name' => 'Pro', 'price_monthly' => 14900, 'trial_days' => 0, 'is_default' => false, 'sort_order' => 20,
+                'limits' => ['max_events' => 20, 'max_members' => 50, 'max_terminals' => 50],
+                'modules' => ['pos', 'cashless', 'offline', 'experience', 'push', 'white_label'], 'transaction_fee_bps' => 100],
+            ['key' => 'enterprise', 'name' => 'Enterprise', 'price_monthly' => 0, 'trial_days' => 0, 'is_default' => false, 'sort_order' => 30,
+                'limits' => [],
+                'modules' => ['pos', 'cashless', 'offline', 'experience', 'push', 'white_label', 'branded_app'], 'transaction_fee_bps' => 50],
         ];
 
         foreach ($plans as $plan) {

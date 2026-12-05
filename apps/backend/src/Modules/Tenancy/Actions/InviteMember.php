@@ -13,6 +13,7 @@ use EventOS\Modules\Tenancy\Models\Membership;
 use EventOS\Modules\Tenancy\Models\Organization;
 use EventOS\Modules\Tenancy\Notifications\InvitationNotification;
 use EventOS\Shared\Exceptions\DomainRuleViolation;
+use EventOS\Shared\Saas\Entitlements;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
@@ -21,7 +22,10 @@ final class InviteMember
 {
     public const TOKEN_TTL_DAYS = 7;
 
-    public function __construct(private readonly AuditLogger $audit) {}
+    public function __construct(
+        private readonly AuditLogger $audit,
+        private readonly Entitlements $entitlements,
+    ) {}
 
     /** Must run inside the tenant context of $organization. */
     public function handle(Organization $organization, string $email, Role $role, ?User $inviter): Invitation
@@ -49,6 +53,10 @@ final class InviteMember
                 ->whereNull('accepted_at')
                 ->whereNull('revoked_at')
                 ->update(['revoked_at' => now()]);
+
+            // An open invitation reserves a seat; accepting it later needs no new check.
+            $this->entitlements->lockOrganization($organization->id);
+            $this->entitlements->ensureWithinLimit($organization->id, Entitlements::LIMIT_MEMBERS);
 
             $invitation = Invitation::query()->create([
                 'email' => $email,

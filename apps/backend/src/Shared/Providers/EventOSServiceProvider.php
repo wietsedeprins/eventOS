@@ -4,7 +4,10 @@ declare(strict_types=1);
 
 namespace EventOS\Shared\Providers;
 
+use EventOS\Modules\Billing\Console\ExpireTrialsCommand;
+use EventOS\Modules\Billing\Console\UsageSnapshotCommand;
 use EventOS\Modules\Billing\Listeners\StartDefaultSubscription;
+use EventOS\Modules\Billing\Saas\EntitlementService;
 use EventOS\Modules\Edge\Console\EdgeSimulationSetupCommand;
 use EventOS\Modules\Events\Models\Event;
 use EventOS\Modules\Events\Policies\EventPolicy;
@@ -26,6 +29,7 @@ use EventOS\Modules\Tenancy\Policies\MembershipPolicy;
 use EventOS\Modules\Tenancy\Policies\OrganizationPolicy;
 use EventOS\Modules\Wallet\Console\SigningKeyCommand;
 use EventOS\Modules\Wallet\WalletBinding;
+use EventOS\Shared\Saas\Entitlements;
 use EventOS\Shared\Tenancy\TenantContext;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Database\Eloquent\Model;
@@ -40,7 +44,7 @@ use Illuminate\Validation\Rules\Password;
 /** Wires all EventOS modules into the Laravel application. */
 final class EventOSServiceProvider extends ServiceProvider
 {
-    private const MODULES = ['Audit', 'Identity', 'Tenancy', 'Events', 'Billing', 'Platform', 'Ledger', 'Wallet', 'Payments', 'Catalog', 'Pos', 'Edge', 'Experience'];
+    private const MODULES = ['Audit', 'Identity', 'Tenancy', 'Events', 'Billing', 'Platform', 'Ledger', 'Wallet', 'Payments', 'Catalog', 'Pos', 'Edge', 'Experience', 'WhiteLabel'];
 
     private const UUID_PATTERN = '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}';
 
@@ -50,6 +54,7 @@ final class EventOSServiceProvider extends ServiceProvider
         $this->app->scoped(TenantContext::class);
         $this->app->singleton(PlatformSettings::class);
         $this->app->singleton(PaymentProviderManager::class);
+        $this->app->bind(Entitlements::class, EntitlementService::class);
         $this->app->singleton(PushGateway::class, fn () => match (config('eventos.push.driver')) {
             'fcm' => new FcmPushGateway((string) config('eventos.push.fcm.project_id'), (string) config('eventos.push.fcm.credentials')),
             default => new LogPushGateway,
@@ -63,7 +68,7 @@ final class EventOSServiceProvider extends ServiceProvider
         }
 
         if ($this->app->runningInConsole()) {
-            $this->commands([SyncRolesCommand::class, GrantPlatformAdminCommand::class, DemoCommand::class, SigningKeyCommand::class, FinanceMaintenanceCommand::class, EdgeSimulationSetupCommand::class]);
+            $this->commands([SyncRolesCommand::class, GrantPlatformAdminCommand::class, DemoCommand::class, SigningKeyCommand::class, FinanceMaintenanceCommand::class, EdgeSimulationSetupCommand::class, ExpireTrialsCommand::class, UsageSnapshotCommand::class]);
         }
 
         Model::shouldBeStrict(! $this->app->isProduction());

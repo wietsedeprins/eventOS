@@ -1,5 +1,6 @@
 <?php
 
+use EventOS\Modules\Billing\Http\Middleware\RequireModule;
 use EventOS\Modules\Edge\Http\Middleware\AuthenticateLocalServer;
 use EventOS\Modules\Identity\Http\Middleware\EnsurePlatformAdmin;
 use EventOS\Modules\Identity\Http\Middleware\EnsureUserIsActive;
@@ -34,6 +35,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'platform.admin' => EnsurePlatformAdmin::class,
             'visitor' => EnsureVisitor::class,
             'edge' => AuthenticateLocalServer::class,
+            'module' => RequireModule::class,
         ]);
 
         // The tenant context MUST be bound before route model binding, so that every

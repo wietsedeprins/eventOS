@@ -6,6 +6,7 @@ use EventOS\Modules\Audit\Models\AuditLog;
 use EventOS\Modules\Identity\Authorization\SystemRoles;
 use EventOS\Modules\Tenancy\Enums\OrganizationStatus;
 use EventOS\Modules\Tenancy\Models\Branding;
+use EventOS\Shared\Branding\Typography;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
@@ -38,7 +39,13 @@ class BrandingTest extends TestCase
 
         $this->actingAsUser($staff)->getJson($this->orgUrl($org, 'branding'))
             ->assertOk()
-            ->assertExactJson(['data' => ['display_name' => null, 'primary_color' => '#4F46E5', 'accent_color' => '#0EA5E9', 'logo_url' => null]]);
+            ->assertExactJson(['data' => [
+                'display_name' => null, 'primary_color' => '#4F46E5', 'accent_color' => '#0EA5E9', 'logo_url' => null,
+                'typography' => Typography::present(null, null),
+                'welcome' => ['title' => [], 'text' => [], 'image_url' => null],
+                'app_icon_url' => null,
+            ]])
+            ->assertJsonMissingPath('data.email');
     }
 
     public function test_admin_configures_colors_and_display_name(): void
