@@ -1,0 +1,23 @@
+{
+  "format": 1,
+  "key": "zomerfest",
+  "app_name": "Zomerfest",
+  "store_name": "Zomerfest 2027",
+  "publisher": "Zomerfest vzw",
+  "ios": { "bundle_id": "be.zomerfest.app", "next_build_number": 1 },
+  "android": { "application_id": "be.zomerfest.app", "next_build_number": 1 },
+  "icon_url": null,
+  "splash_color": "#0F766E",
+  "lock": {
+    "organization": { "id": "00000000-0000-4000-8000-000000000001", "name": "Zomerfest vzw" },
+    "event": null
+  },
+  "branding": {
+    "display_name": "Zomerfest",
+    "primary_color": "#0F766E",
+    "accent_color": "#F59E0B",
+    "typography": { "font_family": "montserrat", "heading_font_family": null }
+  },
+  "api_base_url": "https://api.eventos.example/api/v1",
+  "deep_link_scheme": "eventos-zomerfest"
+}

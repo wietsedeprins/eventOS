@@ -150,7 +150,7 @@ final class AdminBrandedAppController
         return response()->json(['data' => $row->present()]);
     }
 
-    /** Input of tools/branding/apply_brand.dart (docs/BRANDED-APPS.md §4). */
+    /** Input of apps/visitor-app/tools/apply_brand.dart (docs/BRANDED-APPS.md §4). */
     public function manifest(string $app, BuildManifest $manifest): JsonResponse
     {
         return response()->json(['data' => $manifest->build($this->find($app))]);
