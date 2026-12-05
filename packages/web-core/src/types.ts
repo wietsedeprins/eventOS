@@ -35,11 +35,26 @@ export interface AuthResult {
   expires_at: string | null
 }
 
+export type Translations = Partial<Record<'nl' | 'en' | 'fr' | 'de', string>>
+
+export interface Typography {
+  font_family: string
+  heading_font_family: string
+  body_css: string
+  heading_css: string
+}
+
 export interface Branding {
   display_name: string | null
   primary_color: string
   accent_color: string
   logo_url: string | null
+  /** White-label (optional in older responses). */
+  typography?: Typography
+  welcome?: { title: Translations; text: Translations; image_url: string | null }
+  app_icon_url?: string | null
+  /** Only for those who may manage the branding. */
+  email?: { sender_name: string | null; reply_to: string | null; footer: string | null }
 }
 
 export interface Organization {
@@ -153,6 +168,9 @@ export interface Plan {
   price_monthly: { amount: number; currency: string }
   trial_days: number
   limits: Record<string, number>
+  modules?: string[] | null
+  transaction_fee_bps?: number
+  sort_order?: number
   is_default: boolean
   is_active: boolean
 }

@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { computed, provide, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { errorMessage, eventTransitionLabels, formatRange, type EventStatus, type EventSummary, type Item } from '@eventos/web-core'
+import { errorMessage, eventTransitionLabels, formatRange, ModuleKey, type EventStatus, type EventSummary, type Item } from '@eventos/web-core'
 import { UiAlert, UiButton, UiPageHeader, UiSpinner, UiTabs, useConfirm, useToast } from '@eventos/web-ui'
 import { api } from '../../../api'
 import EventStatusBadge from '../../../components/EventStatusBadge.vue'
+import { hasModule } from '../../../organizations'
 import { eventContextKey } from './eventContext'
 
 const props = defineProps<{ org: string; event: string }>()
@@ -34,12 +35,15 @@ const tabs = computed(() => {
   if (current.value?.abilities?.update && current.value.is_editable) list.push({ label: 'Bewerken', to: { name: 'event-edit', params: p }, exact: true })
   if (current.value?.abilities?.view_members) list.push({ label: 'Team', to: { name: 'event-team', params: p }, exact: true })
   // Visitor app content: readable by everyone who sees the event, editable with event.content.manage.
-  list.push(
-    { label: 'Programma', to: { name: 'event-program', params: p }, exact: true },
-    { label: 'Info & FAQ', to: { name: 'event-info', params: p }, exact: true },
-    { label: 'Nieuws & push', to: { name: 'event-news', params: p }, exact: true },
-    { label: 'App', to: { name: 'event-app', params: p }, exact: true },
-  )
+  // Hidden when the plan has no event experience module.
+  if (hasModule(ModuleKey.Experience)) {
+    list.push(
+      { label: 'Programma', to: { name: 'event-program', params: p }, exact: true },
+      { label: 'Info & FAQ', to: { name: 'event-info', params: p }, exact: true },
+      { label: 'Nieuws & push', to: { name: 'event-news', params: p }, exact: true },
+      { label: 'App', to: { name: 'event-app', params: p }, exact: true },
+    )
+  }
   return list
 })
 
