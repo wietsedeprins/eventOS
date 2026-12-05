@@ -104,9 +104,13 @@ void main() {
     await pumpUntil(tester, find.byKey(const Key('checkout')));
   });
 
-  testWidgets(
-    'the camera decoder reads the wallet QR from an image and the payment is approved',
-    (tester) async {
+  // Needs the platform's barcode decoder for still images: the Android emulator and real
+  // iPhones and iPads. Not on the host, and not on the iOS Simulator (mobile_scanner:
+  // "Analyzing an image from a file is not supported on the iOS Simulator"). The test is left
+  // out there rather than marked skip: with the skipped test, the iOS Simulator run in CI hung
+  // until the job timed out.
+  if (_hasStillImageDecoder) {
+    testWidgets('the camera decoder reads the wallet QR from an image and the payment is approved', (tester) async {
       await pos.launch(tester);
       await toPayScreen(tester);
       final code = await env.qr(0);
@@ -119,13 +123,11 @@ void main() {
 
       await pos.scan(tester, decoded!);
       await pumpUntil(tester, find.byKey(const Key('result-approved')));
-    },
-    // Needs the platform's barcode decoder. The iOS Simulator has none for still images
-    // (mobile_scanner: "Analyzing an image from a file is not supported on the iOS Simulator");
-    // the test runs on the Android emulator and on real iPhones and iPads.
-    skip: !(Platform.isAndroid || Platform.isIOS) || _onIosSimulator,
-  );
+    });
+  }
 }
+
+bool get _hasStillImageDecoder => Platform.isAndroid || (Platform.isIOS && !_onIosSimulator);
 
 /// True when the run targets the iOS Simulator. mobile_scanner decides that at compile time
 /// (Swift `targetEnvironment(simulator)`), which Dart cannot see, so the runner says so with
