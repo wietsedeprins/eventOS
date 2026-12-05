@@ -10,13 +10,15 @@ Stap voor stap EventOS uitrollen naar **staging** of **productie** met Docker Co
 - DNS-records (A/AAAA) naar de host voor de API-, Portal- en Admin-host.
 - Firewall: alleen 80 en 443 open (plus SSH vanaf beheernetwerken).
 - `age` en (optioneel) `rclone` op de host voor de back-ups.
-- De images in het register: `eventos-backend:<versie>` en `eventos-edge:<versie>`. CI bouwt ze (`.github/workflows/operations.yml`). Gebruik altijd een **onveranderlijke tag**, nooit `latest`.
+- De images `eventos-backend:<versie>` en `eventos-edge:<versie>`. CI bouwt ze ter controle (`.github/workflows/operations.yml`), maar **publiceert ze nog niet** naar een register. Tot dat ingericht is, bouw je ze op de host (§2, stap *Images*). Gebruik altijd een **onveranderlijke tag** (bv. de commit-hash), nooit `latest`.
 
 ## 2. Eerste installatie
 
 ```bash
 sudo git clone https://github.com/<org>/eventOS.git /opt/eventos && cd /opt/eventos
 ```
+
+Voer alle volgende commando's uit vanuit `/opt/eventos`, de root van de repository. Controleer dat je een versie hebt waarin de productiestack zit: `ls infra/compose/prod.env.example` moet het bestand tonen. Zo niet, check dan de juiste release of branch uit (`git checkout <tag>`).
 
 **Compose-instellingen:**
 
@@ -74,6 +76,16 @@ age-keygen -o eventos-backup-key.txt
 
 De privésleutel gaat de kluis in. De regel `Public key: age1…` wordt `EVENTOS_BACKUP_RECIPIENT`.
 
+**Images** (zolang er geen register is). Zet in `infra/compose/.env` `EVENTOS_REGISTRY=eventos` en `EVENTOS_VERSION=$(git rev-parse --short HEAD)`, en bouw dan:
+
+```bash
+V="$(git rev-parse --short HEAD)"
+```
+
+```bash
+docker build -f infra/docker/backend.Dockerfile -t eventos/eventos-backend:$V . && docker build -f infra/docker/edge.Dockerfile -t eventos/eventos-edge:$V .
+```
+
 **Starten:**
 
 ```bash
@@ -81,7 +93,7 @@ C="docker compose -f infra/compose/docker-compose.prod.yml --env-file infra/comp
 ```
 
 ```bash
-$C pull && $C up -d mariadb redis && $C run --rm migrate
+$C up -d mariadb redis && $C run --rm migrate
 ```
 
 ```bash
@@ -143,11 +155,11 @@ sudo BACKUP_RECIPIENT=age1… /opt/eventos/infra/scripts/backup.sh
    sudo BACKUP_RECIPIENT=age1… /opt/eventos/infra/scripts/backup.sh
    ```
 
-4. Zet `EVENTOS_VERSION=<nieuwe tag>` in `infra/compose/.env`.
+4. Haal de nieuwe versie op (`git fetch && git checkout <tag>`), bouw de images zoals in §2 en zet `EVENTOS_VERSION=<nieuwe tag>` in `infra/compose/.env`. Met een register wordt dit `$C pull`.
 5. Rol uit:
 
    ```bash
-   $C pull && $C run --rm migrate && $C up -d
+   $C run --rm migrate && $C up -d
    ```
 
 6. Controleer met de launch-check, de health en de smoke test uit §4 (punten 1–4).

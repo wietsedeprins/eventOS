@@ -2,6 +2,7 @@
 #
 #   cp infra/compose/prod.env.example infra/compose/.env           # compose settings (hosts, image tag)
 #   cp apps/backend/.env.example /etc/eventos/backend.env          # Laravel settings, chmod 600
+#   (build or pull the images first: docs/manuals/DEPLOYMENT.md §2)
 #   docker compose -f infra/compose/docker-compose.prod.yml --env-file infra/compose/.env run --rm migrate
 #   docker compose -f infra/compose/docker-compose.prod.yml --env-file infra/compose/.env up -d
 #

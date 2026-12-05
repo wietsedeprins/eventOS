@@ -50,7 +50,7 @@ Vink elk punt af met datum en naam. Een punt dat niet van toepassing is, krijgt 
 
 | Punt | ☐ |
 |---|---|
-| Images met een onveranderlijke tag, gebouwd door CI uit de releasecommit | ☐ |
+| Images met een onveranderlijke tag, gebouwd door CI uit de releasecommit **en gepubliceerd naar een (privé) register**. Dat publiceren bestaat nog niet: tot dan worden de images op de host gebouwd ([handleiding deployment](manuals/DEPLOYMENT.md) §2) | ☐ |
 | `run --rm migrate` geslaagd, `eventos:launch:check` 0 fouten (elk aandachtspunt met een reden) | ☐ |
 | Smoke test ([handleiding deployment](manuals/DEPLOYMENT.md) §4) volledig geslaagd | ☐ |
 | Cron: back-up elk uur en restore-test maandelijks. De eerste back-up staat off-site | ☐ |
