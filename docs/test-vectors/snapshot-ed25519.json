@@ -1,0 +1,7 @@
+{
+    "description": "Ed25519 wallet snapshot test vector (seed = bytes 0..31). Shared by backend and visitor app.",
+    "public_key": "A6EHv_POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbg",
+    "key_id": "56475aa75463474c",
+    "data": "{\"v\":1,\"wallet_id\":\"01a242fe-ecea-71be-ac1b-97d000de447a\",\"event_id\":\"01a242fe-ec42-7512-a170-5fac11bec425\",\"currency\":\"EUR\",\"status\":\"active\",\"available\":3200,\"reserved_offline\":1000,\"version\":5,\"issued_at\":\"2027-07-09T16:30:00Z\"}",
+    "signature": "R3pI6ZKRwqIkzLawXOtKFWPsY6Fvmcv_rTv0UGA4c1AhoGQ_WB4E0uTJwCKGRn8iLFk6mU9UFAS8kZYUPh28Dg"
+}

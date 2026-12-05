@@ -1,0 +1,65 @@
+name: visitor-app
+
+on:
+  push:
+    paths: ['apps/visitor-app/**', 'docs/test-vectors/**', '.github/workflows/visitor-app.yml']
+  pull_request:
+    paths: ['apps/visitor-app/**', 'docs/test-vectors/**', '.github/workflows/visitor-app.yml']
+
+defaults:
+  run:
+    working-directory: apps/visitor-app
+
+env:
+  FLUTTER_VERSION: '3.50.1'
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: dart format --output=none --set-exit-if-changed lib test
+      - run: flutter analyze
+      - run: flutter test
+      # The app must keep using exactly the vectors the backend is tested with.
+      - run: diff -r ../../docs/test-vectors test/fixtures
+
+  android:
+    runs-on: ubuntu-24.04
+    needs: test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - run: flutter build apk --release --dart-define=API_BASE_URL=${{ vars.VISITOR_API_BASE_URL || 'https://api.eventos.example/api/v1' }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: visitor-app-android
+          path: apps/visitor-app/build/app/outputs/flutter-apk/app-release.apk
+
+  ios:
+    runs-on: macos-15
+    needs: test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      # Unsigned build: proves the app compiles for iOS. Store signing is added with the
+      # Apple developer account (certificates as repository secrets).
+      - run: flutter build ios --release --no-codesign --dart-define=API_BASE_URL=${{ vars.VISITOR_API_BASE_URL || 'https://api.eventos.example/api/v1' }}

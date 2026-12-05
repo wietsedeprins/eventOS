@@ -2,7 +2,7 @@
 
 Multi-tenant SaaS-platform voor festivals, sportclubs, verenigingen en evenementen: cashless wallets, POS, native apps en offline betalingen.
 
-> **Status: Sprint 2 – platformbeheer en organizer portal.** Backend (Laravel 13, multi-tenant), Organizer Portal en Platform Admin (Vue 3, TypeScript, Tailwind CSS) met een werkende demo-organisatie.
+> **Status: Sprint 3 – bezoekersapp.** Backend (Laravel 13, multi-tenant, met ledger en wallets), Organizer Portal en Platform Admin (Vue 3, TypeScript, Tailwind CSS) en de native bezoekersapp voor iOS en Android (Flutter), met een werkende demo-organisatie en demobezoeker.
 
 ## Snel starten
 
@@ -32,6 +32,7 @@ pnpm dev:admin
 |---|---|---|
 | Organizer Portal | http://localhost:5173 | `beheerder@zomerklanken.test` (ook `eventmanager@…`, `medewerker@…`, `beheerder@stadsfeesten-noord.test`) |
 | Platform Admin | http://localhost:5174 | `admin@eventos.test` |
+| Visitor App (Flutter) | emulator/simulator, zie [apps/visitor-app](apps/visitor-app/README.md) | `bezoeker@eventos.test` |
 
 ## Tests
 
@@ -41,6 +42,7 @@ pnpm dev:admin
 | Frontend unit tests (Vitest) | `pnpm test` |
 | Typecheck | `pnpm typecheck` |
 | End-to-end (Playwright, tegen backend met demo-data) | `pnpm e2e` |
+| Visitor App (Flutter) | `cd apps/visitor-app && flutter analyze && flutter test` |
 
 Zie [e2e/README.md](e2e/README.md) voor de end-to-end tests.
 

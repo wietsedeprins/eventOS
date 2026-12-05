@@ -59,6 +59,7 @@ Idempotent en geweigerd in productie. Alle accounts hebben het wachtwoord `Event
 | `eventmanager@zomerklanken.test` | Eventmanager bij Zomerklanken |
 | `medewerker@zomerklanken.test` | Medewerker bij Zomerklanken, in het team van het festival |
 | `beheerder@stadsfeesten-noord.test` | Organisatiebeheerder van **Stadsfeesten Noord** (een tweede tenant, om isolatie te tonen) |
+| `bezoeker@eventos.test` | **Bezoeker** (bezoekersapp) met een wallet op Zomerklanken Festival 2027: € 32 beschikbaar, € 10 gereserveerd voor offline betalen, vier transacties |
 
 Zomerklanken heeft *Zomerklanken Festival 2027* (gepubliceerd, Citadelpark Gent, met team), *Winterklanken 2027* (concept) en *Festival 2026* (gearchiveerd), plus een openstaande uitnodiging. *Jeugdhuis De Kelder* wacht op activatie door het platform.
 
@@ -182,6 +183,28 @@ Alle fouten zijn `application/problem+json` met een stabiele `code`. Lijsten zij
 | GET | `/admin/stats` · `/admin/events` · `/admin/subscriptions` | Platform Superadmin (cross-tenant, alleen lezen) |
 | GET · PATCH | `/admin/settings` | Platform Superadmin |
 
+### Bezoekersapp (v1)
+
+| Methode | Pad | Wie |
+|---|---|---|
+| GET | `/public/events` (`?q=`, `per_page`) · `/public/events/{event}` | publiek: enkel gepubliceerde/live events van actieve organisaties, met branding en bezoekersinformatie |
+| GET | `/public/keys` | publiek: Ed25519-sleutel(s) om walletsnapshots te verifiëren |
+| POST | `/visitor/auth/register` · `login` · `refresh` · `forgot-password` · `reset-password` | publiek (rate-limited); `device` {name, platform, app_version} |
+| POST | `/visitor/auth/logout` | bezoeker: meldt dit toestel af |
+| GET · PATCH | `/visitor/me` · PUT `/visitor/me/password` | bezoeker (wachtwoord wijzigen meldt andere toestellen af) |
+| GET · DELETE | `/visitor/me/devices[/{device}]` | bezoeker: toestellen bekijken, verloren toestel afmelden |
+| POST | `/visitor/events/{event}/wallet` | bezoeker: evenement kiezen → wallet openen (201) of teruggeven (200) + toestemming voor die organisator |
+| GET | `/visitor/wallets[/{wallet}]` · `/visitor/wallets/{wallet}/transactions` (`?before=&limit=`) | bezoeker: eigen wallets, saldo + ondertekende snapshot, historiek uit het ledger |
+| POST | `/visitor/wallets/{wallet}/topups` | bezoeker: opwaardering voorbereiden (`amount` in cent, 500–25000, header `Idempotency-Key`) |
+| GET · POST | `/visitor/wallets/{wallet}/qr` | bezoeker: status · QR-code aanmaken/vernieuwen (geheim één keer in het antwoord) |
+| POST | `/visitor/wallets/{wallet}/qr/block` | bezoeker: QR-code blokkeren (`reason`: lost, stolen, other) |
+
+**Beveiliging.** `{wallet}` wordt alleen opgezocht onder de wallets van de aangemelde bezoeker (anders 404) en zet daarna de tenant-context op de organisatie van de wallet. Visitor-tokens worden op user-, organizer- en adminroutes geweigerd (401) en omgekeerd. Een organisator ziet alleen bezoekers die een van zijn events kozen (`visitor_tenant_consents`).
+
+**Ledger.** `LedgerService::post()` is het enige schrijfpad: dubbel boekhouden (debet = credit), idempotent op `(source_type, source_uuid)`, hash-keten per organisatie (`verifyChain()`), append-only via databasetriggers, en een walletsaldo kan nooit negatief worden. `wallet_balances` is een projectie die in dezelfde transactie wordt bijgewerkt.
+
+**QR-code (EOS1).** `EOS1:{medium}:{stap}:{mac}` met stap = unix-tijd / 30 en mac = HMAC-SHA256 (16 bytes, base64url) met het geheim van het medium. Geldig ±1 stap. Testvectoren: [`docs/test-vectors`](../../docs/test-vectors), gedeeld met de app.
+
 Eventlijsten verbergen gearchiveerde events tenzij `include_archived=1`; filters `status` en `search` (naam, locatie, stad). Een eventdetail bevat `abilities` (wat de huidige gebruiker mag), zodat de UI geen rechten hoeft na te bouwen.
 
 ## Platforminstellingen
@@ -198,3 +221,6 @@ Via `PATCH /admin/settings` (of de Platform Admin): `platform_name`, `support_em
 | `SANCTUM_STATEFUL_DOMAINS` | Hosts van de SPA's die een sessie krijgen (lokaal poorten 5173 en 5174) |
 | `SESSION_DRIVER` / `SESSION_LIFETIME` | `database` / 120 minuten inactiviteit |
 | `HASH_DRIVER` | `argon2id` (tests gebruiken bcrypt voor snelheid) |
+| `EVENTOS_SNAPSHOT_SIGNING_KEY` | Ed25519-seed (base64, 32 bytes) voor walletsnapshots; maak aan met `php artisan eventos:signing-key`. **Verplicht in productie**; lokaal wordt een sleutel afgeleid van `APP_KEY` |
+| `EVENTOS_VISITOR_APP_LINK` | Basis van deep links in bezoekersmails (standaard `eventos://app`) |
+| `EVENTOS_VISITOR_ACCESS_TTL_MINUTES` · `EVENTOS_VISITOR_REFRESH_TTL_DAYS` | Levensduur access token (15 min) en refresh token (60 dagen) |

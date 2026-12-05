@@ -6,6 +6,8 @@
 
 > **Sprint 2:** de Vue-SPA's (Organizer Portal, Platform Admin) gebruiken een **SPA-sessie** (Sanctum stateful: HttpOnly-cookie + CSRF via `/sanctum/csrf-cookie` en `X-XSRF-TOKEN`). Andere clients blijven bearer tokens gebruiken. Nieuw: `GET /platform`, `organizations/{org}/dashboard`, `…/branding` (+ `branding/logo`), eventlocatie en `abilities` op eventdetail, en in de admin-grens `stats`, `settings`, `events`, `subscriptions`.
 
+> **Sprint 3:** de grenzen **public** en **visitor** zijn gebouwd voor de Flutter-bezoekersapp. Bezoekers hebben een eigen identiteit (`visitors`), een access token van 15 minuten per toestel en een roterende refresh token (60 dagen; hergebruik van een oude refresh token meldt het hele toestel af). Visitor- en user-tokens zijn wederzijds onbruikbaar op elkaars grens. Walletsaldi worden als **Ed25519-ondertekende snapshot** meegestuurd (`GET /public/keys`), zodat de app offline het laatst bekende saldo kan tonen zonder het te kunnen wijzigen. Opwaarderen wordt enkel *voorbereid* (`Idempotency-Key` verplicht); betalen via een PSP volgt later. Zie [apps/backend/README.md](../apps/backend/README.md#bezoekersapp-v1) en [apps/visitor-app/README.md](../apps/visitor-app/README.md).
+
 ## 1. Principes
 
 - **Contract-first**: elke grens heeft een OpenAPI-spec in `packages/api-contracts/<grens>.yaml`. Clients (TS en Dart) worden gegenereerd; de backend wordt in CI getest tegen de spec.
