@@ -11,6 +11,13 @@ use EventOS\Modules\Catalog\Models\ProductPrice;
 use EventOS\Modules\Events\Enums\EventStatus;
 use EventOS\Modules\Events\Models\Event;
 use EventOS\Modules\Events\Models\EventUser;
+use EventOS\Modules\Experience\Models\Artist;
+use EventOS\Modules\Experience\Models\EventExperience;
+use EventOS\Modules\Experience\Models\FaqItem;
+use EventOS\Modules\Experience\Models\InfoPage;
+use EventOS\Modules\Experience\Models\NewsPost;
+use EventOS\Modules\Experience\Models\Performance;
+use EventOS\Modules\Experience\Models\Stage;
 use EventOS\Modules\Identity\Authorization\SystemRoles;
 use EventOS\Modules\Identity\Models\Role;
 use EventOS\Modules\Identity\Models\User;
@@ -138,6 +145,7 @@ class DemoSeeder extends Seeder
             $this->assign($festival, $staff, SystemRoles::EVENT_STAFF);
             $this->assign($festival, $bar, SystemRoles::EVENT_STAFF);
             $this->pointsOfSale($festival, $staff, $bar, $admin);
+            $this->experience($festival, $admin);
         });
 
         $this->visitorWallet($org);
@@ -341,6 +349,94 @@ class DemoSeeder extends Seeder
     private function assign(Event $event, User $user, string $role): void
     {
         EventUser::query()->create(['event_id' => $event->id, 'user_id' => $user->id, 'role_id' => Role::findByKey($role)->id]);
+    }
+
+    /** Visitor app content of the festival: languages, program, FAQ, info and news. */
+    private function experience(Event $festival, User $admin): void
+    {
+        EventExperience::for($festival)->update([
+            'locales' => ['nl', 'en', 'fr'], 'default_locale' => 'nl',
+            'contact' => [
+                'email' => 'info@zomerklanken.example', 'phone' => '+32 9 123 45 67', 'emergency_phone' => '+32 9 765 43 21',
+                'website' => 'https://zomerklanken.example', 'address' => 'Citadelpark, 9000 Gent', 'hours' => 'Infopunt open van 13:00 tot 01:00',
+                'socials' => ['instagram' => 'https://instagram.com/zomerklanken.example'],
+            ],
+        ]);
+
+        $stages = [];
+        foreach ([
+            ['nl' => 'Hoofdpodium', 'en' => 'Main stage', 'fr' => 'Scène principale', '#E11D48'],
+            ['nl' => 'Bostent', 'en' => 'Forest tent', 'fr' => 'Chapiteau de la forêt', '#059669'],
+            ['nl' => 'Kiosk', 'en' => 'Kiosk', 'fr' => 'Kiosque', '#7C3AED'],
+        ] as $i => $stage) {
+            $color = array_pop($stage);
+            $stages[] = Stage::query()->create(['event_id' => $festival->id, 'name' => $stage, 'color' => $color, 'sort_order' => $i * 10]);
+        }
+
+        $artists = [];
+        foreach ([
+            ['De Nachtegalen', 'Indiepop', 'BE'], ['Lumen Collective', 'Electronic', 'NL'], ['Rosa Vermeer', 'Singer-songwriter', 'BE'],
+            ['Brass Against Time', 'Brass', 'FR'], ['Kid Kosmos', 'Hiphop', 'BE'], ['The Velvet Hours', 'Rock', 'GB'],
+            ['Sonja & de Zondagen', 'Folk', 'BE'], ['Ostend Lights', 'House', 'BE'], ['Mirela', 'World', 'PT'],
+        ] as [$name, $genre, $country]) {
+            $artists[] = Artist::query()->create([
+                'event_id' => $festival->id, 'name' => $name, 'genre' => $genre, 'country' => $country,
+                'bio' => ['nl' => "{$name} brengt {$genre} met veel energie naar Zomerklanken.", 'en' => "{$name} brings energetic {$genre} to Zomerklanken."],
+            ]);
+        }
+
+        // Three festival days, three stages, each act about an hour.
+        $slot = 0;
+        foreach (['2027-07-09', '2027-07-10', '2027-07-11'] as $day) {
+            foreach ($stages as $s => $stage) {
+                foreach (['16:00', '18:30', '21:00'] as $time) {
+                    $artist = $artists[$slot++ % count($artists)];
+                    $start = $this->date("{$day} {$time}");
+                    Performance::query()->create([
+                        'event_id' => $festival->id, 'artist_id' => $artist->id, 'stage_id' => $stage->id,
+                        'starts_at' => $start->copy()->addMinutes($s * 15), 'ends_at' => $start->copy()->addMinutes($s * 15 + 75),
+                    ]);
+                }
+            }
+        }
+
+        foreach ([
+            [['nl' => 'Mag ik eten en drinken meenemen?', 'en' => 'Can I bring food and drinks?', 'fr' => 'Puis-je apporter à manger et à boire ?'],
+                ['nl' => 'Een lege drinkbus mag; water tap je gratis aan de waterpunten. Eten en drank van buiten zijn niet toegelaten.', 'en' => 'An empty bottle is fine; water is free at the water points. Outside food and drinks are not allowed.', 'fr' => 'Une gourde vide est autorisée ; l’eau est gratuite aux points d’eau.']],
+            [['nl' => 'Hoe betaal ik op het festival?', 'en' => 'How do I pay at the festival?', 'fr' => 'Comment payer au festival ?'],
+                ['nl' => 'Enkel cashless: laad je wallet op in deze app of aan een oplaadpunt en toon je QR-code aan de bar.', 'en' => 'Cashless only: top up your wallet in this app or at a top-up point and show your QR code at the bar.', 'fr' => 'Uniquement sans espèces : rechargez votre wallet dans l’app et montrez votre QR code au bar.']],
+            [['nl' => 'Krijg ik mijn resterend saldo terug?', 'en' => 'Can I get my remaining balance back?', 'fr' => 'Puis-je récupérer mon solde ?'],
+                ['nl' => 'Ja, tot 14 dagen na het festival vraag je de terugbetaling aan in de app.', 'en' => 'Yes, request a refund in the app up to 14 days after the festival.', 'fr' => 'Oui, jusqu’à 14 jours après le festival via l’app.']],
+            [['nl' => 'Is er een vestiaire?', 'en' => 'Is there a cloakroom?', 'fr' => 'Y a-t-il un vestiaire ?'],
+                ['nl' => 'Ja, aan de hoofdingang (€ 3 per stuk).', 'en' => 'Yes, at the main entrance (€3 per item).', 'fr' => 'Oui, à l’entrée principale (3 € par article).']],
+        ] as $i => [$question, $answer]) {
+            FaqItem::query()->create(['event_id' => $festival->id, 'question' => $question, 'answer' => $answer, 'sort_order' => ($i + 1) * 10]);
+        }
+
+        foreach ([
+            ['getting_there', ['nl' => 'Bereikbaarheid', 'en' => 'Getting there', 'fr' => 'Accès'],
+                ['nl' => "Met de trein: station Gent-Sint-Pieters ligt op 10 minuten wandelen.\nMet de fiets: gratis bewaakte fietsenstalling aan de Charles de Kerchovelaan.\nMet de auto: parkeer aan P+R Gentbrugge en neem tram 1.", 'en' => "By train: Gent-Sint-Pieters station is a 10-minute walk.\nBy bike: free guarded bike parking at Charles de Kerchovelaan.\nBy car: park at P+R Gentbrugge and take tram 1."]],
+            ['opening_hours', ['nl' => 'Openingsuren', 'en' => 'Opening hours', 'fr' => 'Horaires'],
+                ['nl' => "Vrijdag: 14:00 – 01:00\nZaterdag: 13:00 – 01:00\nZondag: 13:00 – 23:59", 'en' => "Friday: 14:00 – 01:00\nSaturday: 13:00 – 01:00\nSunday: 13:00 – 23:59"]],
+            ['accessibility', ['nl' => 'Toegankelijkheid', 'en' => 'Accessibility', 'fr' => 'Accessibilité'],
+                ['nl' => "Verhard pad naar alle podia, een verhoogd platform aan het hoofdpodium en aangepaste toiletten.\nBegeleiders van bezoekers met een beperking hebben gratis toegang.", 'en' => "Paved paths to all stages, a raised platform at the main stage and accessible toilets.\nCompanions of visitors with a disability get in for free."]],
+            ['safety', ['nl' => 'Veiligheid & EHBO', 'en' => 'Safety & first aid', 'fr' => 'Sécurité & premiers secours'],
+                ['nl' => 'De EHBO-post staat naast de Bostent. Bij nood: bel het noodnummer onder Contact of spreek een steward aan.', 'en' => 'First aid is next to the Forest tent. In an emergency, call the emergency number under Contact or ask a steward.']],
+        ] as $i => [$category, $title, $body]) {
+            InfoPage::query()->create(['event_id' => $festival->id, 'category' => $category, 'title' => $title, 'body' => $body, 'sort_order' => ($i + 1) * 10]);
+        }
+
+        NewsPost::query()->create([
+            'event_id' => $festival->id, 'pinned' => true, 'published_at' => now()->subDay(), 'created_by_user_id' => $admin->id,
+            'title' => ['nl' => 'Timetable is online!', 'en' => 'The timetable is online!', 'fr' => 'L’horaire est en ligne !'],
+            'body' => ['nl' => 'Bekijk het volledige programma en markeer je favorieten: we sturen je een melding als er iets wijzigt.', 'en' => 'Check the full programme and mark your favourites: we notify you when something changes.'],
+        ]);
+        NewsPost::query()->create([
+            'event_id' => $festival->id, 'published_at' => now()->subHours(3), 'created_by_user_id' => $admin->id,
+            'title' => ['nl' => 'Nieuw: herbruikbare bekers', 'en' => 'New: reusable cups'],
+            'body' => ['nl' => 'Dit jaar drink je uit herbruikbare bekers. Je betaalt € 1 waarborg en krijgt die terug aan elke bar.', 'en' => 'This year you drink from reusable cups: €1 deposit, refunded at every bar.'],
+        ]);
+        EventExperience::bump($festival);
     }
 
     private function date(string $local): Carbon

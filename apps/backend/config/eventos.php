@@ -62,6 +62,22 @@ return [
      | EventOS Local Server and offline payments (docs/OFFLINE-PROTOCOL.md v2). The policy values
      | are the defaults of every event; organizers can tighten or loosen them per event.
      */
+    /*
+     | Push notifications for the visitor app (Sprint 9). Driver `log` writes the messages to the
+     | log (development, tests); `fcm` sends them through Firebase Cloud Messaging HTTP v1
+     | (Android and iOS) with a service account.
+     */
+    'push' => [
+        'driver' => env('EVENTOS_PUSH_DRIVER', 'log'),
+        'fcm' => [
+            'project_id' => env('EVENTOS_FCM_PROJECT_ID'),
+            // Path to the service account JSON (never committed).
+            'credentials' => env('EVENTOS_FCM_CREDENTIALS'),
+        ],
+        // At most this many push notifications per event per hour (protects visitors).
+        'max_per_event_per_hour' => (int) env('EVENTOS_PUSH_MAX_PER_HOUR', 10),
+    ],
+
     'edge' => [
         'enrollment_code_minutes' => 15,
         'server_certificate_days' => 30,

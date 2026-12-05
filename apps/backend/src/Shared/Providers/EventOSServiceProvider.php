@@ -8,6 +8,9 @@ use EventOS\Modules\Billing\Listeners\StartDefaultSubscription;
 use EventOS\Modules\Edge\Console\EdgeSimulationSetupCommand;
 use EventOS\Modules\Events\Models\Event;
 use EventOS\Modules\Events\Policies\EventPolicy;
+use EventOS\Modules\Experience\Push\FcmPushGateway;
+use EventOS\Modules\Experience\Push\LogPushGateway;
+use EventOS\Modules\Experience\Push\PushGateway;
 use EventOS\Modules\Identity\Console\GrantPlatformAdminCommand;
 use EventOS\Modules\Identity\Console\SyncRolesCommand;
 use EventOS\Modules\Payments\Console\FinanceMaintenanceCommand;
@@ -37,7 +40,7 @@ use Illuminate\Validation\Rules\Password;
 /** Wires all EventOS modules into the Laravel application. */
 final class EventOSServiceProvider extends ServiceProvider
 {
-    private const MODULES = ['Audit', 'Identity', 'Tenancy', 'Events', 'Billing', 'Platform', 'Ledger', 'Wallet', 'Payments', 'Catalog', 'Pos', 'Edge'];
+    private const MODULES = ['Audit', 'Identity', 'Tenancy', 'Events', 'Billing', 'Platform', 'Ledger', 'Wallet', 'Payments', 'Catalog', 'Pos', 'Edge', 'Experience'];
 
     private const UUID_PATTERN = '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}';
 
@@ -47,6 +50,10 @@ final class EventOSServiceProvider extends ServiceProvider
         $this->app->scoped(TenantContext::class);
         $this->app->singleton(PlatformSettings::class);
         $this->app->singleton(PaymentProviderManager::class);
+        $this->app->singleton(PushGateway::class, fn () => match (config('eventos.push.driver')) {
+            'fcm' => new FcmPushGateway((string) config('eventos.push.fcm.project_id'), (string) config('eventos.push.fcm.credentials')),
+            default => new LogPushGateway,
+        });
     }
 
     public function boot(): void
@@ -72,7 +79,7 @@ final class EventOSServiceProvider extends ServiceProvider
 
         EventDispatcher::listen(OrganizationCreated::class, StartDefaultSubscription::class);
 
-        foreach (['organization', 'member', 'invitation', 'event', 'eventMember', 'user', 'wallet', 'device'] as $parameter) {
+        foreach (['organization', 'member', 'invitation', 'event', 'eventMember', 'user', 'wallet', 'device', 'stage', 'artist', 'performance', 'faq', 'infoPage', 'news', 'pushDevice'] as $parameter) {
             Route::pattern($parameter, self::UUID_PATTERN);
         }
         Route::bind('wallet', fn (string $value) => WalletBinding::resolve($value));
@@ -108,6 +115,8 @@ final class EventOSServiceProvider extends ServiceProvider
         RateLimiter::for('edge-enroll', fn (Request $request) => Limit::perMinute(10)->by('edge-enroll:'.$request->ip()));
         RateLimiter::for('pos-pin', fn (Request $request) => Limit::perMinute(10)->by('pos-pin:'.($request->user()?->getAuthIdentifier() ?? $request->ip())));
         RateLimiter::for('edge', fn (Request $request) => Limit::perMinute(1200)->by('edge:'.$request->bearerToken()));
+        RateLimiter::for('event-content', fn (Request $request) => Limit::perMinute(120)->by('event-content:'.$request->ip()));
+        RateLimiter::for('push-register', fn (Request $request) => Limit::perMinute(20)->by('push-register:'.$request->ip()));
         RateLimiter::for('create-organization', fn (Request $request) => Limit::perHour(10)->by('org:'.$request->user()?->id));
     }
 }
