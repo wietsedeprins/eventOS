@@ -228,6 +228,17 @@ Details: [`SAAS.md`](SAAS.md), [`WHITE-LABEL.md`](WHITE-LABEL.md), [`BRANDED-APP
 
 **Foutcodes**: `module_not_in_plan` (403), `plan_limit_reached` (403, met `limit`, `used`, `max`), `invalid_status_transition` (409), `build_number_not_increasing` (409), `app_not_editable` (409), `app_icon_missing` (422).
 
+### 2.6 Operations en privacy (Sprint 11)
+
+| Methode en pad | Grens | Doel |
+|---|---|---|
+| `GET /health` | public | Liveness: `{"status":"ok"}` (200) of `fail` (503). Met de header `X-Health-Token` het volledige rapport: database, cache, opslag, queue, financiële verschillen en heartbeats. Geeft 503 zodra een controle faalt. Bevat nooit persoonsgegevens ([OPERATIONS.md](OPERATIONS.md) §3) |
+| `GET /visitor/me/export` | visitor | Alle gegevens van de bezoeker als JSON-download (`eventos-visitor-export/1`): profiel, toestellen, toestemmingen, wallets met transacties en refunds. Maximaal 5 keer per uur, en komt in het toegangsregister |
+| `DELETE /visitor/me` | visitor | Account verwijderen (`{"password": "…"}`) → 204. Persoonsgegevens worden gewist, financiële records geanonimiseerd bewaard. Een fout wachtwoord geeft 422 `invalid_password`. Zolang er geld tegoed is: 409 `wallet_balance_remaining` |
+| `GET /admin/privacy/access-log` | admin | Toegangsregister voor persoonsgegevens. Filters: `subject_type` (`visitor`, `user`) + `subject`, `organization`, `limit` (max. 500) |
+
+Organizer-endpoints die persoonsgegevens van bezoekers tonen (`…/wallets`, `…/wallets/{id}`, `…/wallets/{id}/transactions`), schrijven automatisch een regel in het toegangsregister ([GDPR.md](GDPR.md) §6).
+
 ## 3. Versiebeheer
 
 - Major-versie in de URL: `/api/v1`. Een nieuwe major (`/v2`) alleen bij breaking changes; `v1` blijft minimaal **12 maanden** ondersteund na release van `v2`.

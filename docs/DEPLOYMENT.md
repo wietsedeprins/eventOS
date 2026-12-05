@@ -2,6 +2,8 @@
 
 > Status: **Voorstel Sprint 0** · Docker · Linux VPS · Nginx · GitHub Actions
 
+> **Sprint 11:** gebouwd is een eenvoudigere eerste versie van dit ontwerp: één Docker Compose-stack per omgeving met **Caddy** als edge (TLS via ACME, ook on-demand voor klantdomeinen) in plaats van Nginx, MariaDB met binlog, Redis, versleutelde back-ups (age) met een automatische restore-test, en monitoring via `/health` met heartbeats. Wat hieronder over replica's, meerdere app-VPS'en en Prometheus/Grafana staat, blijft het groeipad. Actueel: [OPERATIONS.md](OPERATIONS.md), [handleiding deployment](manuals/DEPLOYMENT.md), [GO-LIVE.md](GO-LIVE.md).
+
 ## 1. Omgevingen
 
 | Omgeving | Doel | Infrastructuur | Data | PSP | Toegang |

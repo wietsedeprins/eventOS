@@ -35,7 +35,18 @@ class HttpConventionsTest extends TestCase
         $this->getJson(self::API.'/me')
             ->assertHeader('X-Content-Type-Options', 'nosniff')
             ->assertHeader('X-Frame-Options', 'DENY')
-            ->assertHeader('Referrer-Policy', 'no-referrer');
+            ->assertHeader('Referrer-Policy', 'no-referrer')
+            ->assertHeader('Content-Security-Policy', "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
+            ->assertHeader('Cache-Control', 'no-store, private')
+            ->assertHeaderMissing('Strict-Transport-Security');
+
+        $this->getJson('https://localhost'.self::API.'/health')->assertHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+    }
+
+    public function test_only_explicitly_public_responses_may_be_cached(): void
+    {
+        $this->getJson(self::API.'/public/app-config')->assertHeader('Cache-Control', 'max-age=60, public');
+        $this->getJson(self::API.'/health')->assertHeader('Cache-Control', 'no-store, private');
     }
 
     public function test_internal_errors_do_not_leak_details_outside_debug_mode(): void

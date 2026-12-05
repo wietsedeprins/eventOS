@@ -1,3 +1,6 @@
+import 'dart:convert';
+
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -126,6 +129,35 @@ class ProfilePage extends ConsumerWidget {
                         ),
                 ),
             ],
+          ),
+          const Divider(),
+          const Padding(
+            padding: EdgeInsets.fromLTRB(16, 8, 16, 0),
+            child: Text(
+              'Privacy',
+              style: TextStyle(fontWeight: FontWeight.w600),
+            ),
+          ),
+          ListTile(
+            leading: const Icon(Icons.download),
+            title: const Text('Mijn gegevens'),
+            subtitle: const Text(
+              'Alles wat we over je bewaren: profiel, toestellen, wallets en transacties.',
+            ),
+            onTap: () => Navigator.of(
+              context,
+            ).push(MaterialPageRoute<void>(builder: (_) => const MyDataPage())),
+          ),
+          ListTile(
+            leading: const Icon(Icons.delete_forever),
+            title: const Text('Account verwijderen'),
+            subtitle: const Text(
+              'Je naam en e-mailadres worden gewist. Heb je nog saldo? Vraag dan eerst een terugbetaling aan.',
+            ),
+            onTap: () => showDialog<void>(
+              context: context,
+              builder: (_) => const _DeleteAccountDialog(),
+            ),
           ),
           const Divider(),
           ListTile(
@@ -283,6 +315,152 @@ class _ChangePasswordDialogState extends ConsumerState<_ChangePasswordDialog> {
         FilledButton(
           onPressed: _busy ? null : _submit,
           child: const Text('Wijzigen'),
+        ),
+      ],
+    );
+  }
+}
+
+final _exportProvider = FutureProvider.autoDispose<Map<String, dynamic>>(
+  (ref) => ref.watch(authRepositoryProvider).exportData(),
+);
+
+/// Right of access and data portability (GDPR art. 15 and 20): the full export as the server
+/// returns it, readable and copyable. Each export is registered in the access register.
+class MyDataPage extends ConsumerWidget {
+  const MyDataPage({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final export = ref.watch(_exportProvider);
+    final text = export.whenOrNull(
+      data: (d) => const JsonEncoder.withIndent('  ').convert(d),
+    );
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Mijn gegevens'),
+        actions: [
+          if (text != null)
+            IconButton(
+              icon: const Icon(Icons.copy),
+              tooltip: 'Kopiëren',
+              onPressed: () async {
+                await Clipboard.setData(ClipboardData(text: text));
+                if (context.mounted) {
+                  showMessage(context, 'Je gegevens zijn gekopieerd.');
+                }
+              },
+            ),
+        ],
+      ),
+      body: export.when(
+        loading: () => const LoadingView(),
+        error: (e, _) => Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Text(errorMessage(e), textAlign: TextAlign.center),
+          ),
+        ),
+        data: (_) => ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            const Text(
+              'Dit zijn al je gegevens in een leesbaar formaat (JSON). Kopieer ze om ze te bewaren of door te geven.',
+            ),
+            const SizedBox(height: 12),
+            SelectableText(
+              text!,
+              style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _DeleteAccountDialog extends ConsumerStatefulWidget {
+  const _DeleteAccountDialog();
+
+  @override
+  ConsumerState<_DeleteAccountDialog> createState() =>
+      _DeleteAccountDialogState();
+}
+
+class _DeleteAccountDialogState extends ConsumerState<_DeleteAccountDialog> {
+  final _password = TextEditingController();
+  String? _error;
+  bool _busy = false;
+
+  @override
+  void dispose() {
+    _password.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    if (_password.text.isEmpty) {
+      setState(() => _error = 'Vul je wachtwoord in.');
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await ref
+          .read(authControllerProvider.notifier)
+          .deleteAccount(_password.text);
+      if (mounted) Navigator.pop(context);
+    } on ApiException catch (e) {
+      if (mounted) {
+        setState(
+          () => _error = e.code == 'wallet_balance_remaining'
+              ? 'Je hebt nog geld tegoed. Vraag eerst een terugbetaling aan in je wallet; daarna kan je je account verwijderen.'
+              : e.message,
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final error = Theme.of(context).colorScheme.error;
+    return AlertDialog(
+      title: const Text('Account verwijderen?'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Je naam, e-mailadres, wachtwoord en toestellen worden definitief gewist. '
+            'Je betalingen blijven anoniem bewaard, omdat de boekhoudwet dat vraagt. '
+            'Dit kan je niet ongedaan maken.',
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _password,
+            obscureText: true,
+            autofocus: true,
+            decoration: InputDecoration(
+              labelText: 'Wachtwoord ter bevestiging',
+              errorText: _error,
+              errorMaxLines: 4,
+            ),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: _busy ? null : () => Navigator.pop(context),
+          child: const Text('Annuleren'),
+        ),
+        FilledButton(
+          style: FilledButton.styleFrom(backgroundColor: error),
+          onPressed: _busy ? null : _submit,
+          child: const Text('Verwijderen'),
         ),
       ],
     );

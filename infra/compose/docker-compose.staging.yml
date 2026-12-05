@@ -1,0 +1,19 @@
+# Staging overlay: same images and topology as production, separate everything else
+# (docs/DEPLOYMENT.md §1: own host, database, secrets, PSP test account, DNS zone).
+# Settings come from infra/compose/staging.env (EVENTOS_BACKEND_ENV points at the staging backend env).
+#
+#   docker compose -f infra/compose/docker-compose.prod.yml -f infra/compose/docker-compose.staging.yml \
+#     --env-file infra/compose/staging.env up -d
+services:
+  worker:
+    deploy: { replicas: 1 }
+
+  mailpit:
+    # Staging never mails real people: set MAIL_HOST=mailpit, MAIL_PORT=1025 in the staging backend env.
+    # Reach the inbox through an SSH tunnel to port 8025.
+    image: axllent/mailpit:v1.27
+    restart: unless-stopped
+    networks: [app]
+
+  mariadb:
+    command: ["--log-bin=binlog", "--binlog-format=ROW", "--expire-logs-days=3", "--innodb-buffer-pool-size=${MARIADB_BUFFER_POOL:-512M}"]

@@ -1,0 +1,12 @@
+# Secret scanning (docs/SECURITY.md §4.5). The default rules apply everywhere, except to the
+# published test vectors of the offline protocol and their copies in the app tests: those keys
+# are generated for tests only, documented as such, and never used in any environment.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Public test vectors (docs/OFFLINE-PROTOCOL.md, test vectors)"
+paths = [
+  '''^docs/test-vectors/''',
+  '''^apps/visitor-app/test/fixtures/''',
+]

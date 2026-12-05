@@ -150,11 +150,17 @@ final class LedgerService
 
     private function write(JournalEntryDraft $draft, int $organizationId): JournalEntry
     {
-        // Serialize writers of one organization on the chain head (row lock).
-        DB::table('ledger_chain_heads')->insertOrIgnore([
-            'organization_id' => $organizationId, 'last_journal_entry_id' => null, 'hash' => null, 'updated_at' => now(),
-        ]);
+        // Serialize writers of one organization on the chain head (row lock). Take the exclusive
+        // lock FIRST: an INSERT IGNORE on an existing row takes a shared lock, and two writers
+        // that both hold it and then ask for the exclusive lock deadlock (Sprint 11 load test).
         $head = DB::table('ledger_chain_heads')->where('organization_id', $organizationId)->lockForUpdate()->first();
+        if ($head === null) {
+            // Only the organization's very first entry creates the head.
+            DB::table('ledger_chain_heads')->insertOrIgnore([
+                'organization_id' => $organizationId, 'last_journal_entry_id' => null, 'hash' => null, 'updated_at' => now(),
+            ]);
+            $head = DB::table('ledger_chain_heads')->where('organization_id', $organizationId)->lockForUpdate()->first();
+        }
 
         $entry = new JournalEntry([
             'organization_id' => $organizationId,
@@ -209,7 +215,10 @@ final class LedgerService
 
         $key = LedgerAccount::scopeKey($draft->event->id, $code, $walletId);
 
-        return LedgerAccount::query()->where('scope_key', $key)->first()
+        // A locking (current) read: writers are serialized on the chain head, but a plain read
+        // would use the transaction's older snapshot and miss an account another writer just
+        // created, then fail on the unique key (Sprint 11 load test).
+        return LedgerAccount::query()->where('scope_key', $key)->sharedLock()->first()
             ?? LedgerAccount::query()->create([
                 'event_id' => $draft->event->id,
                 'code' => $code,
@@ -237,13 +246,16 @@ final class LedgerService
         // Liability account: a credit increases what the visitor owns.
         $delta = $posting->direction === 'C' ? $posting->amount : -$posting->amount;
 
-        DB::table('wallet_accounts')->insertOrIgnore([
-            'organization_id' => $entry->organization_id, 'wallet_id' => $account->wallet_id, 'type' => $type,
-            'balance' => 0, 'version' => 0, 'updated_at' => now(),
-        ]);
-        $walletAccount = WalletAccount::query()
-            ->where('wallet_id', $account->wallet_id)->where('type', $type)
-            ->lockForUpdate()->firstOrFail();
+        // Exclusive lock first, create only when missing (see write(): no shared→exclusive upgrade).
+        $find = fn () => WalletAccount::query()->where('wallet_id', $account->wallet_id)->where('type', $type)->lockForUpdate()->first();
+        $walletAccount = $find();
+        if ($walletAccount === null) {
+            DB::table('wallet_accounts')->insertOrIgnore([
+                'organization_id' => $entry->organization_id, 'wallet_id' => $account->wallet_id, 'type' => $type,
+                'balance' => 0, 'version' => 0, 'updated_at' => now(),
+            ]);
+            $walletAccount = $find() ?? throw new LogicException('Wallet account could not be created.');
+        }
 
         $new = $walletAccount->balance + $delta;
         if ($new < 0) {

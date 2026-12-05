@@ -23,7 +23,7 @@ WORKDIR /var/www/backend
 COPY --from=vendor --chown=www-data:www-data /app ./
 
 RUN rm -rf tests .env* \
- && mkdir -p storage/framework/cache storage/framework/views storage/logs bootstrap/cache \
+ && mkdir -p storage/framework/cache storage/framework/sessions storage/framework/views storage/logs storage/app/public storage/app/private bootstrap/cache \
  && chown -R www-data:www-data storage bootstrap/cache
 
 USER www-data

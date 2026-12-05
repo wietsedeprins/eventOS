@@ -6,6 +6,7 @@ namespace EventOS\Modules\Wallet\Http\Controllers\Organizer;
 
 use EventOS\Modules\Events\Models\Event;
 use EventOS\Modules\Identity\Models\User;
+use EventOS\Modules\Privacy\AccessLog;
 use EventOS\Modules\Tenancy\Models\Organization;
 use EventOS\Modules\Wallet\Actions\ChangeWalletStatus;
 use EventOS\Modules\Wallet\Actions\RecordPosTopup;
@@ -23,7 +24,7 @@ use Illuminate\Support\Facades\Gate;
 /** Wallets of an event, for the organizer (tenant-scoped; wallets of other events are 404). */
 final class EventWalletController
 {
-    public function index(Request $request, Organization $organization, Event $event): AnonymousResourceCollection
+    public function index(Request $request, Organization $organization, Event $event, AccessLog $access): AnonymousResourceCollection
     {
         Gate::authorize('viewWallets', $event);
         $data = $request->validate([
@@ -36,15 +37,18 @@ final class EventWalletController
             ->when($data['status'] ?? null, fn ($q, $s) => $q->where('status', $s))
             ->orderByDesc('id')
             ->cursorPaginate((int) ($data['limit'] ?? 50));
+        $access->record('visitor', null, 'list', count($wallets->items()));
 
         return OrganizerWalletResource::collection($wallets);
     }
 
-    public function show(Organization $organization, Event $event, string $eventWallet): OrganizerWalletResource
+    public function show(Organization $organization, Event $event, string $eventWallet, AccessLog $access): OrganizerWalletResource
     {
         Gate::authorize('viewWallets', $event);
+        $wallet = self::find($event, $eventWallet)->load(['visitor', 'accounts']);
+        $access->record('visitor', $wallet->visitor?->uuid, 'view');
 
-        return OrganizerWalletResource::make(self::find($event, $eventWallet)->load(['visitor', 'accounts']));
+        return OrganizerWalletResource::make($wallet);
     }
 
     /** Identify a wallet at the POS by its rotating QR code. */
@@ -61,15 +65,17 @@ final class EventWalletController
         return OrganizerWalletResource::make($wallet->load('accounts'));
     }
 
-    public function transactions(Request $request, Organization $organization, Event $event, string $eventWallet, WalletStatement $statement): JsonResponse
+    public function transactions(Request $request, Organization $organization, Event $event, string $eventWallet, WalletStatement $statement, AccessLog $access): JsonResponse
     {
         Gate::authorize('viewWallets', $event);
         $data = $request->validate([
             'before' => ['nullable', 'uuid'],
             'limit' => ['nullable', 'integer', 'min:1', 'max:100'],
         ]);
+        $wallet = self::find($event, $eventWallet)->load('visitor');
+        $access->record('visitor', $wallet->visitor?->uuid, 'view');
 
-        return response()->json($statement->page(self::find($event, $eventWallet), $data['before'] ?? null, (int) ($data['limit'] ?? 50)));
+        return response()->json($statement->page($wallet, $data['before'] ?? null, (int) ($data['limit'] ?? 50)));
     }
 
     public function block(Request $request, Organization $organization, Event $event, string $eventWallet, ChangeWalletStatus $status): OrganizerWalletResource

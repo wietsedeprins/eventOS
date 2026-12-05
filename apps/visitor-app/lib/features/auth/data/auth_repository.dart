@@ -170,6 +170,21 @@ class AuthRepository {
   Future<void> revokeDevice(String id) =>
       _call(() => dio.delete<void>('/visitor/me/devices/$id'));
 
+  /// Everything the platform holds about this visitor (GDPR art. 15 and 20), as returned by
+  /// the server: profile, devices, consents, wallets with their transactions and refunds.
+  Future<Map<String, dynamic>> exportData() =>
+      _call(() => dio.get<Map<String, dynamic>>('/visitor/me/export'));
+
+  /// Erases the account (GDPR art. 17). The server refuses while money is still owed
+  /// (`wallet_balance_remaining`) or when the password is wrong (`invalid_password`); only
+  /// after success are the local tokens removed.
+  Future<void> deleteAccount(String password) async {
+    await _call(
+      () => dio.delete<void>('/visitor/me', data: {'password': password}),
+    );
+    await tokens.clear();
+  }
+
   Future<Map<String, dynamic>> _call(
     Future<Response<dynamic>> Function() request,
   ) async {

@@ -16,10 +16,14 @@ use EventOS\Modules\Experience\Push\LogPushGateway;
 use EventOS\Modules\Experience\Push\PushGateway;
 use EventOS\Modules\Identity\Console\GrantPlatformAdminCommand;
 use EventOS\Modules\Identity\Console\SyncRolesCommand;
+use EventOS\Modules\Operations\Console\HeartbeatCommand;
+use EventOS\Modules\Operations\Console\LaunchCheckCommand;
 use EventOS\Modules\Payments\Console\FinanceMaintenanceCommand;
+use EventOS\Modules\Payments\Console\ReconcileCommand;
 use EventOS\Modules\Payments\PaymentProviderManager;
 use EventOS\Modules\Platform\Console\DemoCommand;
 use EventOS\Modules\Platform\PlatformSettings;
+use EventOS\Modules\Privacy\Console\PrunePersonalDataCommand;
 use EventOS\Modules\Tenancy\Events\OrganizationCreated;
 use EventOS\Modules\Tenancy\Models\Invitation;
 use EventOS\Modules\Tenancy\Models\Membership;
@@ -46,7 +50,7 @@ use Illuminate\Validation\Rules\Password;
 /** Wires all EventOS modules into the Laravel application. */
 final class EventOSServiceProvider extends ServiceProvider
 {
-    private const MODULES = ['Audit', 'Identity', 'Tenancy', 'Events', 'Billing', 'Platform', 'Ledger', 'Wallet', 'Payments', 'Catalog', 'Pos', 'Edge', 'Experience', 'WhiteLabel'];
+    private const MODULES = ['Audit', 'Identity', 'Tenancy', 'Events', 'Billing', 'Platform', 'Ledger', 'Wallet', 'Payments', 'Catalog', 'Pos', 'Edge', 'Experience', 'WhiteLabel', 'Operations', 'Privacy'];
 
     private const UUID_PATTERN = '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}';
 
@@ -71,7 +75,7 @@ final class EventOSServiceProvider extends ServiceProvider
         }
 
         if ($this->app->runningInConsole()) {
-            $this->commands([SyncRolesCommand::class, GrantPlatformAdminCommand::class, DemoCommand::class, SigningKeyCommand::class, FinanceMaintenanceCommand::class, EdgeSimulationSetupCommand::class, ExpireTrialsCommand::class, UsageSnapshotCommand::class]);
+            $this->commands([SyncRolesCommand::class, GrantPlatformAdminCommand::class, DemoCommand::class, SigningKeyCommand::class, FinanceMaintenanceCommand::class, ReconcileCommand::class, EdgeSimulationSetupCommand::class, ExpireTrialsCommand::class, UsageSnapshotCommand::class, LaunchCheckCommand::class, HeartbeatCommand::class, PrunePersonalDataCommand::class]);
         }
 
         Model::shouldBeStrict(! $this->app->isProduction());
@@ -126,6 +130,7 @@ final class EventOSServiceProvider extends ServiceProvider
         RateLimiter::for('event-content', fn (Request $request) => Limit::perMinute(120)->by('event-content:'.$request->ip()));
         RateLimiter::for('domain-verify', fn (Request $request) => Limit::perMinute(10)->by('domain-verify:'.$request->user()?->id));
         RateLimiter::for('push-register', fn (Request $request) => Limit::perMinute(20)->by('push-register:'.$request->ip()));
+        RateLimiter::for('privacy-export', fn (Request $request) => Limit::perHour(5)->by('privacy:'.$principal($request)));
         RateLimiter::for('create-organization', fn (Request $request) => Limit::perHour(10)->by('org:'.$request->user()?->id));
     }
 }

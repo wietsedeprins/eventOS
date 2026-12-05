@@ -32,6 +32,7 @@ use EventOS\Modules\Wallet\Models\Wallet;
 use EventOS\Modules\Wallet\Models\WalletAccount;
 use EventOS\Shared\Tenancy\TenantContext;
 use Illuminate\Support\Str;
+use Laravel\Sanctum\PersonalAccessToken;
 
 /**
  * Financial rules under real parallel load (separate processes, real row locks):
@@ -286,6 +287,35 @@ class ConcurrentPaymentsTest extends ConcurrencyTestCase
         $this->assertSame(3, ($statuses[200] ?? 0) + ($statuses[422] ?? 0), json_encode($results));
         $this->assertSame(1, Sale::acrossTenants()->where('idempotency_key', $key)->count());
         $this->assertSame(600, $this->available());
+        $this->assertReconciled();
+    }
+
+    public function test_simultaneous_sales_on_different_wallets_and_terminals_never_deadlock(): void
+    {
+        // Found by the Sprint 11 load test: sales of one organization on different wallets and
+        // terminals only meet at the ledger chain head; they must queue there, not deadlock.
+        $admin = User::query()->whereKey(PersonalAccessToken::findToken($this->posToken)->tokenable_id)->sole();
+        $requests = [];
+        foreach (range(0, 11) as $i) {
+            $visitor = Visitor::factory()->create();
+            $wallet = app(SelectEventWallet::class)($visitor, $this->event)['wallet'];
+            app(TenantContext::class)->clear();
+            $terminal = $this->inTenant(function () use ($wallet, $admin, $i): Terminal {
+                app(RecordPosTopup::class)($wallet, 1000, 'pos_cash', 'setup-'.Str::random(20), $admin);
+
+                return Terminal::query()->create(['event_id' => $this->event->id, 'point_of_sale_id' => $this->terminals[0]->point_of_sale_id, 'name' => 'Extra '.$i]);
+            });
+            $requests[] = [
+                'method' => 'POST',
+                'uri' => $this->eventUri('pos/terminals/'.$terminal->uuid.'/sales'),
+                'headers' => ['Authorization' => 'Bearer '.$this->posToken, 'Idempotency-Key' => 'spread-'.$i.'-'.Str::random(16)],
+                'body' => ['wallet' => $wallet->uuid, 'items' => [['product' => $this->products[250]->uuid, 'quantity' => 1]]],
+            ];
+        }
+
+        $results = $this->concurrently($requests);
+
+        $this->assertSame([201 => 12], self::statuses($results), json_encode($results));
         $this->assertReconciled();
     }
 }

@@ -13,6 +13,7 @@ Bezoekers maken een account, kiezen een evenement (de app neemt dan de huisstijl
 | Wallet | Beschikbaar saldo, **gereserveerd offline saldo**, transactiehistoriek, online opwaarderen: bedrag kiezen → betaalpagina van de provider in de browser (geen kaartgegevens in de app) → status opvolgen; het saldo verandert pas na bevestiging door de server |
 | QR | Persoonlijke QR-code (geheim in secure storage), code vernieuwt elke 30 s lokaal, QR-code vernieuwen, verloren QR-code blokkeren |
 | Offline | Events, walletsnapshot en historiek in SQLite; synchronisatiestatus bovenaan elk scherm; QR-code werkt offline |
+| Privacy (Sprint 11) | *Profiel → Privacy*: **Mijn gegevens** (volledige export bekijken en kopiëren) en **Account verwijderen** (met wachtwoord; geweigerd zolang er saldo is, daarna worden alle lokale gegevens gewist). Zie [docs/GDPR.md](../../docs/GDPR.md) |
 
 ## Event experience (Sprint 9)
 

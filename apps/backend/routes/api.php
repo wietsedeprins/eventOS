@@ -48,6 +48,7 @@ use EventOS\Modules\Identity\Http\Controllers\MeController;
 use EventOS\Modules\Identity\Http\Controllers\Visitor\VisitorAuthController;
 use EventOS\Modules\Identity\Http\Controllers\Visitor\VisitorPasswordResetController;
 use EventOS\Modules\Identity\Http\Controllers\Visitor\VisitorProfileController;
+use EventOS\Modules\Operations\Http\Controllers\HealthController;
 use EventOS\Modules\Payments\Http\Controllers\Organizer\FinanceController;
 use EventOS\Modules\Payments\Http\Controllers\Organizer\RefundController;
 use EventOS\Modules\Payments\Http\Controllers\PaymentWebhookController;
@@ -60,6 +61,8 @@ use EventOS\Modules\Pos\Http\Controllers\PosController;
 use EventOS\Modules\Pos\Http\Controllers\PosPinController;
 use EventOS\Modules\Pos\Http\Controllers\SaleController;
 use EventOS\Modules\Pos\Http\Controllers\TerminalAssignmentController;
+use EventOS\Modules\Privacy\Http\Controllers\Admin\AdminAccessLogController;
+use EventOS\Modules\Privacy\Http\Controllers\VisitorPrivacyController;
 use EventOS\Modules\Tenancy\Http\Controllers\Admin\AdminOrganizationController;
 use EventOS\Modules\Tenancy\Http\Controllers\BrandingController;
 use EventOS\Modules\Tenancy\Http\Controllers\DashboardController;
@@ -101,6 +104,9 @@ Route::prefix('v1')->middleware('throttle:api')->group(function (): void {
     Route::get('platform', PlatformInfoController::class)->name('platform');
 
     // --- Public catalogue for the visitor app ------------------------------------
+    // Liveness for load balancers; detailed report with X-Health-Token (docs/OPERATIONS.md §3).
+    Route::get('health', HealthController::class)->name('health');
+
     Route::prefix('public')->name('public.')->group(function (): void {
         Route::get('events', [PublicEventController::class, 'index'])->name('events.index');
         Route::get('events/{event}', [PublicEventController::class, 'show'])->name('events.show');
@@ -137,6 +143,8 @@ Route::prefix('v1')->middleware('throttle:api')->group(function (): void {
             Route::put('me/password', [VisitorProfileController::class, 'changePassword'])->name('me.password');
             Route::get('me/devices', [VisitorProfileController::class, 'devices'])->name('me.devices');
             Route::delete('me/devices/{device}', [VisitorProfileController::class, 'revokeDevice'])->name('me.devices.revoke');
+            Route::get('me/export', [VisitorPrivacyController::class, 'export'])->middleware('throttle:privacy-export')->name('me.export');
+            Route::delete('me', [VisitorPrivacyController::class, 'destroy'])->middleware('throttle:privacy-export')->name('me.destroy');
 
             Route::post('events/{event}/wallet', [WalletController::class, 'select'])->middleware('throttle:visitor-wallet-write')->name('events.wallet');
             Route::get('wallets', [WalletController::class, 'index'])->name('wallets.index');
@@ -418,6 +426,7 @@ Route::prefix('v1')->middleware('throttle:api')->group(function (): void {
             Route::post('users/{user}/status', [AdminUserController::class, 'changeStatus'])->name('users.status');
 
             Route::get('audit-logs', [AuditLogController::class, 'adminIndex'])->name('audit-logs.index');
+            Route::get('privacy/access-log', AdminAccessLogController::class)->name('privacy.access-log');
         });
     });
 });

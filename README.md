@@ -2,7 +2,7 @@
 
 Multi-tenant SaaS-platform voor festivals, sportclubs, verenigingen en evenementen: cashless wallets, POS, native apps en offline betalingen.
 
-> **Status: Sprint 9 – Event experience.** De bezoekersapp toont per evenement programma, artiesten, favorieten, nieuws, FAQ, praktische info en contact, ook offline en zonder account, met pushmeldingen, meertaligheid (nl/en/fr) en branding per evenement; organisatoren beheren alles in de Organizer Portal. Eerder: een Local Server (Dart, SQLite, HTTPS met mTLS) autoriseert walletbetalingen in het LAN, ook zonder internet, uitsluitend tegen vooraf door de cloud gereserveerde en ondertekende offline budgetten; met synchronisatie, conflictafhandeling, afrekening en geautomatiseerde storingssimulaties. Daarnaast: backend (Laravel 13, multi-tenant) met dubbel boekhouden, wallets, productcatalogus met prijshistoriek, verkooppunten met terminals en kassatoewijzingen, verkoop met walletbetaling, refunds, walletblokkering, offline budgetten, financiële rapporten en reconciliatie, en een verwisselbare betaalprovider (sandbox met ondertekende webhooks). Organizer Portal en Platform Admin (Vue 3, TypeScript, Tailwind CSS) en de native bezoekersapp voor iOS en Android (Flutter), met een werkende demo-organisatie en demobezoeker.
+> **Status: Sprint 11 – productieklaar gemaakt, nog niet live.** Securityreview (OWASP Top 10 en API Top 10), financiële controles met een reconciliatiecommando, loadtests (57 verkopen/s, 0% fouten, na een fix van deadlocks in de ledger), een productie- en stagingstack met Docker Compose en Caddy, versleutelde back-ups met een automatische restore-test, monitoring en alerting, GDPR (export, verwijderen in de app, bewaartermijnen, toegangsregister) en handleidingen. De [go-live checklist](docs/GO-LIVE.md) somt op wat nog moet vóór productie, onder meer een echte betaalprovider. Eerder: SaaS-pakketten en white-label (Sprint 10), event experience (Sprint 9), offline betalen via een Local Server (Sprint 6–8), POS, wallets en dubbel boekhouden (Sprint 3–5), Organizer Portal en Platform Admin (Vue 3), en de native apps voor bezoekers en kassa's (Flutter).
 
 ## Snel starten
 
@@ -45,6 +45,10 @@ pnpm dev:admin
 | Visitor App (Flutter) | `cd apps/visitor-app && flutter analyze && flutter test` |
 | Offline protocol (Dart) | `cd packages/dart-offline && dart test` · `cd apps/local-server && dart test` |
 | Offline storingssimulaties (echte stack) | `cd apps/local-server && dart run tool/simulate.dart --backend ../backend --database eventos_sim` |
+| Concurrency (echte parallelle processen) | `cd apps/backend && CONCURRENCY_TESTS_REQUIRED=1 php artisan test tests/Concurrency` |
+| Loadtest cloud-API (k6 in Docker) | `infra/load/run-local.sh 64 60s` |
+| Loadtest Local Server en offline sync | `cd apps/local-server && dart run tool/load_offline.dart --backend ../backend --database eventos_sim` |
+| Back-up en restore-test | `infra/scripts/backup.sh`, `infra/scripts/restore-test.sh` (zie [OPERATIONS.md](docs/OPERATIONS.md) §4) |
 
 Zie [e2e/README.md](e2e/README.md) voor de end-to-end tests.
 
@@ -63,6 +67,13 @@ Zie [e2e/README.md](e2e/README.md) voor de end-to-end tests.
 | [WHITE-LABEL.md](docs/WHITE-LABEL.md) | Branding per organisatie en evenement, typografie, welkomstscherm, eigen domeinen, e-mailbranding (Sprint 10) |
 | [BRANDED-APPS.md](docs/BRANDED-APPS.md) | Centrale app en eigen apps uit één codebase, build-manifest, releaseproces (Sprint 10) |
 | [POS.md](docs/POS.md) · [openapi/eventos-pos.yaml](docs/openapi/eventos-pos.yaml) | Productcatalogus, verkooppunten, terminals en verkoop (Sprint 5), OpenAPI 3.1 |
+| [GO-LIVE.md](docs/GO-LIVE.md) | **Go-live checklist** met de blokkerende punten (Sprint 11) |
+| [OPERATIONS.md](docs/OPERATIONS.md) | Productietopologie, configuratie en secrets, monitoring, alerting, logging, back-ups, restore-test, disaster recovery (Sprint 11) |
+| [SECURITY-REVIEW.md](docs/SECURITY-REVIEW.md) | OWASP Top 10, API Security Top 10, tenant-isolatie, secrets, auditlogging, dependency scanning, open bevindingen (Sprint 11) |
+| [FINANCIAL-CONTROLS.md](docs/FINANCIAL-CONTROLS.md) | Betaal- en refundcontroles, reconciliatie, verschillenregister, offline reconciliatie, rapportering (Sprint 11) |
+| [PERFORMANCE.md](docs/PERFORMANCE.md) | Loadtests, capaciteit, indexen, queue, offline sync (Sprint 11) |
+| [GDPR.md](docs/GDPR.md) · [legal/](docs/legal/) | Verwerkingsregister, bewaartermijnen, rechten van betrokkenen, subverwerkers, toegangsregister; ontwerp-privacyverklaring en verwerkersovereenkomst (Sprint 11) |
+| [manuals/](docs/manuals/) | Handleidingen: [installatie](docs/manuals/INSTALLATION.md), [beheerder](docs/manuals/ADMINISTRATOR.md), [organisator](docs/manuals/ORGANIZER.md), [kassa](docs/manuals/POS.md), [Local Server](docs/manuals/LOCAL-SERVER.md), [deployment](docs/manuals/DEPLOYMENT.md) |
 | [MULTI-TENANCY.md](docs/MULTI-TENANCY.md) | Tenant-isolatie en white-label |
 | [DEPLOYMENT.md](docs/DEPLOYMENT.md) | Omgevingen, infrastructuur, CI/CD |
 | [MODULE-DEPENDENCIES.md](docs/MODULE-DEPENDENCIES.md) | Afhankelijkhedendiagram |
@@ -75,6 +86,6 @@ Zie [e2e/README.md](e2e/README.md) voor de end-to-end tests.
 apps/       backend · organizer-portal · platform-admin · visitor-app · pos-app · local-server
 packages/   api-contracts · web-core (API-client, types, opmaak) · web-ui (Vue-componenten) · dart-core · dart-offline
 e2e/        Playwright end-to-end tests (portal + admin)
-infra/      docker · nginx · compose · scripts
+infra/      docker · caddy · compose · scripts (back-up/restore) · load (k6)
 docs/       architectuur + ADR's
 ```

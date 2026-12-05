@@ -49,6 +49,13 @@ class AuthController extends AsyncNotifier<Visitor?> {
     state = const AsyncData(null);
   }
 
+  /// Erases the account on the server, then everything personal on this device.
+  Future<void> deleteAccount(String password) async {
+    await ref.read(authRepositoryProvider).deleteAccount(password);
+    await _clearLocalData();
+    state = const AsyncData(null);
+  }
+
   /// The server refused to refresh the session (e.g. device signed out remotely).
   Future<void> sessionExpired() async {
     await _clearLocalData();
