@@ -104,9 +104,7 @@ Future<void> main(List<String> argv) async {
   final cloud = Cloud(cloudPort, setup);
   cloud.process = await Process.start(php, ['artisan', 'serve', '--host=127.0.0.1', '--port=$cloudPort', '--no-reload'],
       workingDirectory: backendDir, environment: backendEnv);
-  cloud.process.stdout.drain<void>();
-  cloud.process.stderr.drain<void>();
-  await waitFor('backend', () async => (await cloud.organizer('GET', 'edge/policy')).$1 == 200);
+  await waitForBackend(cloud);
 
   final internet = Link('internet (Local Server ⇄ cloud)', cloudPort);
   await internet.start();
