@@ -29,7 +29,7 @@ test.describe('with a session', () => {
 
   test('the event manager sees the organization but not its settings pages', async ({ page }) => {
     await openPortal(page)
-    await expect(page.getByRole('link', { name: 'Medewerkers' })).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Medewerkers', exact: true })).toBeVisible()
     await expect(page.getByRole('link', { name: 'Activiteit' })).toHaveCount(0)
   })
 })
