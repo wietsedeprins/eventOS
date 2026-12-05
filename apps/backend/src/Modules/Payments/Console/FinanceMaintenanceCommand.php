@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace EventOS\Modules\Payments\Console;
 
+use EventOS\Modules\Edge\Actions\ManageAllocations;
 use EventOS\Modules\Payments\Actions\ApplyPaymentUpdate;
 use EventOS\Modules\Payments\Actions\RequestWalletRefund;
 use EventOS\Modules\Payments\Data\ProviderPayment;
@@ -35,12 +36,12 @@ final class FinanceMaintenanceCommand extends Command
 
     protected $description = 'Expire open payments, retry pending refunds, release expired reservations (and reconcile).';
 
-    public function handle(TenantContext $tenant, PaymentProviderManager $providers, ApplyPaymentUpdate $apply, RequestWalletRefund $refunds, ManageReservations $reservations, Reconciler $reconciler): int
+    public function handle(TenantContext $tenant, PaymentProviderManager $providers, ApplyPaymentUpdate $apply, RequestWalletRefund $refunds, ManageReservations $reservations, ManageAllocations $allocations, Reconciler $reconciler): int
     {
         $counts = ['payments' => 0, 'refunds' => 0, 'reservations' => 0, 'reconciliations' => 0];
 
         foreach (Organization::query()->orderBy('id')->cursor() as $organization) {
-            $tenant->runAs($organization, function () use (&$counts, $providers, $apply, $refunds, $reservations, $reconciler): void {
+            $tenant->runAs($organization, function () use (&$counts, $providers, $apply, $refunds, $reservations, $allocations, $reconciler): void {
                 PaymentIntent::query()
                     ->whereIn('status', [PaymentIntentStatus::Created->value, PaymentIntentStatus::Pending->value])
                     ->where('expires_at', '<', now())
@@ -66,9 +67,18 @@ final class FinanceMaintenanceCommand extends Command
                         $counts['refunds']++;
                     });
 
-                WalletReservation::query()->where('status', WalletReservation::ACTIVE)->where('expires_at', '<', now())
+                WalletReservation::query()->where('status', WalletReservation::ACTIVE)->whereNull('local_server_id')->where('expires_at', '<', now())
                     ->each(function (WalletReservation $reservation) use (&$counts, $reservations): void {
                         $reservations->release($reservation, WalletReservation::EXPIRED);
+                        $counts['reservations']++;
+                    });
+
+                // Allocations held by a local server: only after the settle grace period, so
+                // payments authorized before the expiry can still arrive (OFFLINE-PROTOCOL §9).
+                WalletReservation::query()->where('status', WalletReservation::ACTIVE)->whereNotNull('local_server_id')
+                    ->where('expires_at', '<', now()->subHours((int) config('eventos.edge.settle_grace_hours')))
+                    ->each(function (WalletReservation $reservation) use (&$counts, $allocations): void {
+                        $allocations->expire($reservation);
                         $counts['reservations']++;
                     });
 

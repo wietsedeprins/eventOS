@@ -220,9 +220,9 @@ Afwijkingen van §3 (bewust uitgesteld): geen PSP-kosten (6100) en refund-kosten
 
 Een geblokkeerde wallet weigert aankopen, nieuwe opwaarderingen, reserveringen en terugbetalingen (409 `wallet_not_active`). Er wordt niets geboekt bij blokkeren; het saldo blijft staan. Een betaling die de bezoeker al deed, wordt nog bijgeschreven (het is zijn geld), en een correctie van een eerdere aankoop door een medewerker kan nog.
 
-### 8.6 Offline budgetten (voorbereiding)
+### 8.6 Offline budgetten en offline verkopen
 
-Zie `docs/OFFLINE-PROTOCOL.md` §11. In deze sprint: reserveren, vrijgeven en laten verlopen. Offline afrekenen op het budget volgt later.
+Zie `docs/OFFLINE-PROTOCOL.md` §5 en §8–9. Allocaties voor een Local Server: D 2100.W / C 2110.W bij toekennen; een offline verkoop boekt D 2110.W / C 4000 + 2400 + 2200 (bron `offline_transaction`, kanaal `offline`); afrekenen geeft enkel `amount − consumed` terug (D 2110.W / C 2100.W). De reconciliatie controleert 2110 tegen de open allocaties (check `offline_allocations`).
 
 ### 8.7 Reconciliatie
 

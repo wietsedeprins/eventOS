@@ -50,7 +50,7 @@ final class ManageReservations
             }
 
             $max = (int) config('eventos.reservations.max_amount');
-            $active = (int) WalletReservation::query()->where('wallet_id', $locked->id)->where('status', WalletReservation::ACTIVE)->sum('amount');
+            $active = (int) WalletReservation::query()->where('wallet_id', $locked->id)->whereNull('local_server_id')->where('status', WalletReservation::ACTIVE)->sum('amount');
             if ($active + $amount > $max) {
                 throw new DomainRuleViolation('reservation_limit', "Het offline budget mag samen maximaal {$max} cent bedragen.", 422);
             }
@@ -93,6 +93,10 @@ final class ManageReservations
             $locked = WalletReservation::query()->whereKey($reservation->id)->lockForUpdate()->firstOrFail();
             if ($locked->status !== WalletReservation::ACTIVE) {
                 return $locked;
+            }
+            if ($locked->local_server_id !== null) {
+                // Held by a local server: only settled through the Edge API (ManageAllocations).
+                throw new DomainRuleViolation('held_by_local_server', 'Dit offline budget wordt beheerd door een Local Server en kan enkel daar worden afgerekend.');
             }
 
             $entryId = null;

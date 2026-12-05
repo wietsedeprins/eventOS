@@ -29,7 +29,8 @@ use Illuminate\Support\Str;
  *  7. psp_clearing        balance of 1100 = succeeded online payments − paid-out refunds
  *  8. sales               each sale's journal entry has its amount, its lines add up to it, its refunds
  *                         add up to refunded_amount (≤ amount)
- *  9. webhooks            failed webhook deliveries of the organization
+ *  9. offline_allocations consumed of each local-server allocation = offline sales booked from it (D 2110), ≤ amount
+ * 10. webhooks            failed webhook deliveries of the organization
  */
 final class Reconciler
 {
@@ -141,7 +142,7 @@ final class Reconciler
         $booked = DB::table('sales as s')
             ->join('ledger_postings as p', 'p.journal_entry_id', '=', 's.journal_entry_id')
             ->join('ledger_accounts as a', 'a.id', '=', 'p.ledger_account_id')
-            ->where('s.organization_id', $org)->where('a.code', AccountCode::WalletCredit->value)->where('p.direction', 'D')
+            ->where('s.organization_id', $org)->whereIn('a.code', [AccountCode::WalletCredit->value, AccountCode::OfflineReserved->value])->where('p.direction', 'D')
             ->groupBy('s.id')
             ->selectRaw('s.id, SUM(p.amount) AS booked')->pluck('booked', 'id');
         $lines = DB::table('sale_items')->where('organization_id', $org)->groupBy('sale_id')->selectRaw('sale_id, SUM(line_total) AS total')->pluck('total', 'sale_id');
@@ -160,7 +161,32 @@ final class Reconciler
         }
         $totals['sales'] = $sales->count();
 
-        // 9. Webhooks
+        // 9. Offline allocations (Sprint 6): what a local server consumed is exactly the sum of
+        //    the offline payments booked from it, and never more than was allocated.
+        $offline = DB::table('offline_transactions')->where('organization_id', $org)->where('status', 'accepted')
+            ->whereNotNull('sale_id')->groupBy('wallet_reservation_id')
+            ->selectRaw('wallet_reservation_id, COUNT(*) AS n, SUM(amount) AS total')->get()->keyBy('wallet_reservation_id');
+        $fromAllocation = DB::table('offline_transactions as t')->join('sales as s', 's.id', '=', 't.sale_id')
+            ->join('ledger_postings as p', 'p.journal_entry_id', '=', 's.journal_entry_id')
+            ->join('ledger_accounts as a', 'a.id', '=', 'p.ledger_account_id')
+            ->where('t.organization_id', $org)->where('a.code', AccountCode::OfflineReserved->value)->where('p.direction', 'D')
+            ->groupBy('t.wallet_reservation_id')->selectRaw('t.wallet_reservation_id, COUNT(*) AS n, SUM(p.amount) AS total')->get()->keyBy('wallet_reservation_id');
+        $allocations = DB::table('wallet_reservations')->where('organization_id', $org)->whereNotNull('local_server_id')
+            ->get(['id', 'uuid', 'amount', 'consumed_amount', 'transaction_count']);
+        foreach ($allocations as $allocation) {
+            $booked = $fromAllocation->get($allocation->id);
+            if ((int) $allocation->consumed_amount !== (int) ($booked->total ?? 0) || (int) $allocation->transaction_count !== (int) ($booked->n ?? 0)) {
+                $add('offline_allocations', $allocation->uuid, (int) ($booked->total ?? 0), (int) $allocation->consumed_amount, 'consumed ≠ offline sales booked from the allocation');
+            }
+            if ((int) $allocation->consumed_amount > (int) $allocation->amount) {
+                $add('offline_allocations', $allocation->uuid, '<= '.$allocation->amount, (int) $allocation->consumed_amount, 'allocation overspent');
+            }
+        }
+        $totals['offline_allocations'] = $allocations->count();
+        $totals['offline_transactions'] = (int) $offline->sum('n');
+        $totals['offline_sales'] = (int) $offline->sum('total');
+
+        // 10. Webhooks
         $failed = DB::table('payment_webhooks')->where('organization_id', $org)->where('status', WebhookStatus::Failed->value)->pluck('uuid');
         foreach ($failed as $uuid) {
             $add('webhooks', $uuid, 'processed', 'failed');

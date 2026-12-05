@@ -24,6 +24,7 @@ use EventOS\Modules\Pos\Models\Sale;
 use EventOS\Modules\Pos\Models\SaleItem;
 use EventOS\Modules\Pos\Models\Terminal;
 use EventOS\Modules\Pos\Models\TerminalAssignment;
+use EventOS\Modules\Pos\Support\PosPin;
 use EventOS\Modules\Pos\Support\SaleCalculator;
 use EventOS\Modules\Tenancy\Actions\ChangeOrganizationStatus;
 use EventOS\Modules\Tenancy\Actions\CreateOrganization;
@@ -56,6 +57,9 @@ use Illuminate\Support\Str;
 class DemoSeeder extends Seeder
 {
     public const PASSWORD = 'EventOS-demo-2027';
+
+    /** Kassa-PIN of the demo staff (POS app sign-in, Sprint 7). */
+    public const POS_PIN = '246810';
 
     public const ORGANIZATION_SLUG = 'zomerklanken';
 
@@ -251,6 +255,10 @@ class DemoSeeder extends Seeder
             'event_id' => $festival->id, 'point_of_sale_id' => $food->id, 'terminal_id' => $food->terminals()->orderBy('id')->value('id'),
             'user_id' => $barVolunteer->id, 'assigned_by_user_id' => $admin->id,
         ]);
+        // Kassa-PIN for everyone who works a terminal in the demo (the event manager may use all of them).
+        foreach ([$staff, $barVolunteer, User::query()->where('email', self::ACCOUNTS['event_manager'])->sole()] as $cashier) {
+            $cashier->forceFill(['pos_pin_hash' => PosPin::hash(self::POS_PIN), 'pos_pin_changed_at' => now()])->save();
+        }
     }
 
     /** The demo visitor's sale at the main bar: 2× pils (with cup deposit) and a soft drink. */

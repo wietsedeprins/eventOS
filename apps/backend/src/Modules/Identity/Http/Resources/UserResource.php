@@ -17,6 +17,7 @@ final class UserResource extends JsonResource
             'id' => $this->uuid,
             'name' => $this->name,
             'email' => $this->email,
+            'pos_pin_set' => $this->whenHas('pos_pin_hash', fn (?string $hash) => $hash !== null),
             'locale' => $this->locale,
             'status' => $this->status->value,
             'email_verified' => $this->email_verified_at !== null,

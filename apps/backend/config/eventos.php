@@ -59,6 +59,32 @@ return [
     ],
 
     /*
+     | EventOS Local Server and offline payments (docs/OFFLINE-PROTOCOL.md v2). The policy values
+     | are the defaults of every event; organizers can tighten or loosen them per event.
+     */
+    'edge' => [
+        'enrollment_code_minutes' => 15,
+        'server_certificate_days' => 30,
+        'device_certificate_days' => 30,
+        // An expired allocation held by a local server is only released by maintenance after
+        // this grace period, so payments authorized before the expiry can still be synced.
+        'settle_grace_hours' => (int) env('EVENTOS_EDGE_SETTLE_GRACE_HOURS', 72),
+        'max_allocations_per_request' => 200,
+        // After a recall a wallet gets no new offline allocation for this long.
+        'recall_cooldown_hours' => 24,
+        'max_records_per_batch' => 500,
+        'policy' => [
+            'max_transaction_amount' => (int) env('EVENTOS_OFFLINE_MAX_TX', 10000),
+            'wallet_allocation_amount' => (int) env('EVENTOS_OFFLINE_WALLET_ALLOCATION', 15000),
+            'max_wallet_unsynced_amount' => (int) env('EVENTOS_OFFLINE_WALLET_UNSYNCED', 10000),
+            'max_terminal_unsynced_amount' => (int) env('EVENTOS_OFFLINE_TERMINAL_UNSYNCED', 250000),
+            'allocation_ttl_minutes' => (int) env('EVENTOS_OFFLINE_ALLOCATION_TTL', 720),
+            'max_offline_minutes' => (int) env('EVENTOS_OFFLINE_MAX_MINUTES', 240),
+            'clock_skew_seconds' => (int) env('EVENTOS_OFFLINE_CLOCK_SKEW', 120),
+        ],
+    ],
+
+    /*
      | Point of sale: how long a cashier may void their own sale (event.sales.void).
      | After that a refund by someone with event.refunds.create is needed.
      */

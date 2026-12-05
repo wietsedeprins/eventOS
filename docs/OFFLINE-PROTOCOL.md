@@ -1,238 +1,236 @@
-# EventOS – Offline Protocol
+# EventOS – Offline betalingsprotocol
 
-> Status: **Voorstel Sprint 0** · Protocolversie `1` · Implementatie gedeeld in `packages/dart-offline`
+> Status: **Geïmplementeerd in Sprint 6** · Protocolversie `2` · Beslissing: [ADR-0007](adr/0007-offline-payments-only-against-reserved-allocations.md)
+>
+> Code: cloud `apps/backend/src/Modules/Edge`, Local Server `apps/local-server`, gedeelde clientcode `packages/dart-offline`. Testvectoren: `docs/test-vectors/offline-v2.json`. Simulaties: `apps/local-server/tool/simulate.dart`.
+>
+> Versie 1 (Sprint 0) is vervangen. Die liet een toestel zonder verbinding zelf betalingen autoriseren ("modus C") en boekte tekorten achteraf als schuld. Versie 2 schrapt dat bewust: **er bestaat geen offline fallback die geld uitgeeft zonder vooraf gereserveerd budget.**
 
-## 1. Doel en uitgangspunten
+## 1. Uitgangspunten
 
-1. **Een kassa valt nooit stil.** Verkoop moet doorgaan zonder internet en zelfs zonder lokaal netwerk.
-2. **Geen transactie gaat verloren.** Elke transactie wordt eerst duurzaam lokaal opgeslagen (write-ahead) en pas daarna als "verkocht" getoond.
-3. **Geen transactie wordt dubbel geboekt.** Elke transactie heeft een op het toestel gegenereerde `tx_uuid` (UUIDv7) en een `device_seq`; de server dedupliceert.
-4. **Elke transactie is herleidbaar en onweerlegbaar.** Ondertekend met de hardwaresleutel van het toestel en gekoppeld in een hash-chain per toestel.
-5. **Het cloud-ledger is de enige financiële waarheid.** POS en Local Server nemen *autorisatiebeslissingen* binnen vooraf vastgelegde risicolimieten; de cloud *boekt*.
-6. **Een geldige, ondertekende verkoop wordt nooit geweigerd wegens saldo.** De goederen zijn geleverd; een tekort wordt als *conflict/schuld* geregistreerd, niet weggegooid. Geweigerd worden alleen vervalste, ongeldige of na revocatie ondertekende transacties.
+1. **Geen onbeperkte offline betalingen.** Een walletbetaling zonder cloud wordt alleen goedgekeurd tegen een *allocatie*. Dat is een budget dat de cloud vooraf in het grootboek heeft gereserveerd (D 2100.W / C 2110.W) en ondertekend aan precies één Local Server heeft toegekend.
+2. **Eén autoriteit per budget.** Alleen de Local Server die de allocatie bezit, mag ze uitgeven. POS-toestellen autoriseren nooit zelf. Een POS zonder verbinding met de Local Server toont **NIET betaald**.
+3. **Geen dubbel gebruik.** De Local Server autoriseert in één SQLite-transactie (`BEGIN IMMEDIATE`). Twee terminals die tegelijk hetzelfde budget aanspreken, worden geserialiseerd: de tweede ziet het verbruik van de eerste.
+4. **Alles is uniek, idempotent en ondertekend.** Elke betaling heeft een door de POS gegenereerde `tx` (UUIDv7). Twee handtekeningen verankeren ze in twee hash-chains: de POS tekent het verzoek, de Local Server de autorisatie. Lokaal en centraal geldt idempotentie op `tx`.
+5. **Het cloud-ledger is de enige financiële waarheid.** De Local Server beslist binnen zijn budget. De cloud boekt en reconcilieert. Een allocatie wordt pas vrijgegeven als de cloud elke betaling erop kent.
+6. **Begrensd risico.** Het maximale verlies bij een gecompromitteerde of verloren Local Server is de som van de openstaande allocaties. Die wordt begrensd door limieten per wallet, terminal, transactie en tijd (§7).
 
-## 2. Werkingsmodi
-
-| Modus | Verbinding | Saldo-autoriteit voor betalingen | Typisch |
-|---|---|---|---|
-| **A – Cloud online** | POS ↔ cloud (direct of via Local Server) | Cloud (`/device/authorize`) | Clubhuis, klein event met goede 4G/glasvezel |
-| **B – Site online** | POS ↔ Local Server, Local Server ↔ cloud weg | Local Server (schaduwsaldo) | Festival met eigen LAN, internet valt weg |
-| **C – Toestel offline** | Geen verbinding | POS zelf, binnen offline-limieten | Wifi-dode zone, stroomstoring switch |
-
-De POS-app detecteert de modus automatisch (heartbeat elke 5 s naar Local Server, 15 s naar cloud) en toont die duidelijk aan de operator. Overgangen zijn naadloos: de outbox blijft hetzelfde.
+## 2. Componenten en netwerk
 
 ```mermaid
-stateDiagram-v2
-    [*] --> CloudOnline
-    CloudOnline --> SiteOnline: cloud onbereikbaar, Local Server OK
-    CloudOnline --> DeviceOffline: geen netwerk
-    SiteOnline --> CloudOnline: uplink hersteld
-    SiteOnline --> DeviceOffline: LAN weg
-    DeviceOffline --> SiteOnline: LAN hersteld
-    DeviceOffline --> CloudOnline: cloud bereikbaar
-    DeviceOffline --> Locked: offline-limiet of max. duur bereikt
-    Locked --> SiteOnline: sync geslaagd
-    Locked --> CloudOnline: sync geslaagd
+flowchart LR
+  subgraph Site["Evenementterrein (LAN / Wi-Fi, privé-adressen)"]
+    POS1[POS 1] -- HTTPS + mTLS --> LS[(Local Server<br/>SQLite)]
+    POS2[POS 2] -- HTTPS + mTLS --> LS
+  end
+  LS -- "HTTPS, bearer token<br/>(uitgaand, kan wegvallen)" --> Cloud[(EventOS Cloud<br/>MariaDB, ledger)]
+  Visitor[Visitor App<br/>QR EOS1] -. toont QR .-> POS1
 ```
 
-In **Locked** blijven cash-verkopen mogelijk (instelbaar), wallet-betalingen niet.
+| Eis | Invulling |
+|---|---|
+| Lokaal LAN/Wi-Fi | De Local Server luistert alleen op loopback of privé-adressen (RFC 1918, link-local, ULA). `serve` weigert een publiek bind-adres en elke verbinding van een publiek adres. |
+| HTTPS | TLS 1.2+ met een servercertificaat van de **site-CA** van het evenement (P-256). De SAN bevat alleen de opgegeven LAN-hostnamen of privé-IP's. |
+| Device certificates | Elke POS heeft een clientcertificaat (P-256, `clientAuth`) van dezelfde site-CA. De Local Server eist mTLS en controleert de **vingerafdruk** (sha256 over DER) tegen de getekende configuratie. Een ingetrokken toestel valt af bij de volgende configuratie. |
+| Veilige serveridentiteit | De POS vertrouwt alleen de site-CA die hij bij enrollment kreeg, niet de publieke roots. Configuratie en allocaties zijn met Ed25519 door het platform ondertekend. De publieke sleutel wordt bij enrollment vastgepind. |
+| Geen publieke toegang | Er is geen inkomende verbinding vanuit internet nodig: de Local Server praat zelf uitgaand met de cloud. |
 
-## 3. Identiteit en sleutels
+## 3. Registratie (enrollment)
 
-| Sleutel | Type | Waar | Doel |
-|---|---|---|---|
-| Device signing key | ECDSA P-256 (ES256), niet-exporteerbaar | Android Keystore / StrongBox (hardware) | Ondertekenen van envelopes en API-requests |
-| Platform config key | Ed25519 | Cloud (KMS/HSM-achtig, offline backup) | Ondertekenen config-snapshots, blocklists, offline-vouchers |
-| Site CA | ECDSA P-256 | Cloud, per event | mTLS tussen POS en Local Server |
-| Local Server client cert | ECDSA P-256 | Local Server (TPM indien beschikbaar) | mTLS naar cloud |
-| Visitor device key | ECDSA P-256 | Secure Enclave / Android Keystore | Ondertekenen offline betaal-QR |
-| Lokale DB-sleutel | AES-256 (SQLCipher) | Afgeleid, opgeslagen in Keystore | Versleuteling SQLite op toestel |
+1. **Local Server**: de organisator maakt een server aan (`POST /organizations/{org}/events/{event}/edge/servers`) en krijgt een eenmalige code `XXXX-XXXX-XXXX-XXXX`. Die is 15 minuten geldig; alleen de sha256 ervan wordt bewaard.
+2. `local_server enroll --cloud … --code … --hostname 10.0.0.2` maakt lokaal een P-256-sleutel en een CSR, en roept `POST /edge/enroll` aan. De cloud geeft terug:
+   - het servercertificaat (30 dagen), de site-CA en de publieke platformsleutel (Ed25519);
+   - een bearer token `eosls_…`, waarvan alleen de hash in de cloud staat.
+3. **POS**: de organisator registreert een toestel op een terminal en krijgt een code. Het toestel maakt een P-256-sleutel en stuurt code + CSR naar `POST /v1/enroll` op de Local Server. Die geeft ze door aan `POST /edge/devices/enroll`. De POS krijgt een clientcertificaat terug en vanaf dan praat hij alleen nog met mTLS.
+4. Intrekken (`…/servers/{id}/revoke`, `…/devices/{id}/revoke`):
+   - een server: het token werkt niet meer;
+   - een toestel: het verdwijnt uit de getekende configuratie. Records die het toestel later nog tekent, worden in de cloud conflicten.
 
-**Enrollment:** Organizer genereert een eenmalige enrollmentcode (QR, 15 min geldig) → POS genereert sleutelpaar in hardware → stuurt public key + Android Key Attestation → backend verifieert, registreert `device_keys`, geeft device token. Revocatie zet `revoked_at`; propagatie via config/blocklist naar Local Servers en andere toestellen.
+Enrollment vereist de cloud. Een nieuw toestel kan dus niet tijdens een internetstoring worden toegevoegd.
 
-## 4. Transactie-envelope
+## 4. Configuratie en catalogus
 
-Elke financiële gebeurtenis op een toestel (verkoop, void, opwaardering cash/kaart, statiegeld-retour, cash-beweging, shift open/sluit) wordt een envelope.
+`GET /edge/config` geeft een Ed25519-getekend document met:
+- het evenement en de serveridentiteit;
+- het beleid (§7);
+- de verkooppunten met hun terminals en de catalogus tegen de **effectieve prijs** (verkooppuntprijs, anders standaardprijs; prijs-uuid, bedrag, btw, statiegeld);
+- de geregistreerde toestellen (uuid, terminal, vingerafdruk);
+- de productcategorieën (uuid, naam) en per catalogusregel de categorie (Sprint 7, voor het productraster);
+- per terminal de medewerkers die er mogen verkopen (`staff: [{user, name, pin_hash}]`): actieve leden van de organisatie met een kassa-PIN die volgens de POS-rechten (verkooppunt of terminal, of eventbreed) toegang hebben. `pin_hash` is bcrypt; de hashes verlaten de Local Server nooit (§6.6).
+
+De versie is een hash van de inhoud. De Local Server verifieert de handtekening en past het document atomair toe. De POS haalt de catalogus van zijn terminal op via `GET /v1/catalog`.
+
+## 5. Allocaties (offline budgetten)
+
+| Stap | Cloud | Grootboek |
+|---|---|---|
+| Toekennen `POST /edge/allocations` (idempotency key) | Voor elke actieve wallet met een actief QR-medium en `available > 0`: `amount = min(available, wallet_allocation_amount − al gehouden)`. Status `active`, `local_server_id` gezet, `expires_at = nu + allocation_ttl_minutes`. | D 2100.W / C 2110.W |
+| Toekenning | Elke allocatie is een Ed25519-getekend document: `{allocation, wallet, amount, currency, expires_at, media:[{uuid, secret}]}`. De Local Server verifieert ze en bewaart ze. | — |
+| Aanvullen | Na gesynchroniseerd verbruik vult een volgende ronde aan tot de cap. | D 2100.W / C 2110.W |
+| Terugroepen | De organisator roept de offline bestedingen van een wallet terug, bv. vóór een terugbetaling. Een geblokkeerde wallet krijgt hetzelfde signaal. De Local Server bevriest de allocatie en rekent af. Na een terugroeping krijgt de wallet `recall_cooldown_hours` (24 u) geen nieuwe allocatie. | — |
+| Afrekenen `POST /edge/allocations/{id}/release` | De Local Server meldt `consumed_amount` en `transaction_count`. De cloud geeft alleen vrij als **alle** offline transacties van die allocatie bekend zijn, beide cijfers kloppen en er geen open conflict is. Daarna geeft ze `amount − consumed` terug; status `settled`. | D 2110.W / C 2100.W (rest) |
+| Verlopen | De Local Server autoriseert niet meer na `expires_at`. Onderhoud (`eventos:finance:maintain`) geeft een niet-afgerekende allocatie pas vrij na `expires_at + settle_grace_hours` (72 u). Een server die terugkomt, kan dus nog synchroniseren. | D 2110.W / C 2100.W |
+
+Een allocatie van een Local Server kan **niet** door de bezoeker of via de gewone reserverings-API worden vrijgegeven (409 `held_by_local_server`). Gereserveerd tegoed kan online niet worden uitgegeven of terugbetaald. Daarom kan hetzelfde geld nooit tegelijk online en offline worden besteed.
+
+## 6. Autorisatie van een betaling
+
+### 6.1 Verzoek van de POS
 
 ```json
-{
-  "protocol_version": 1,
-  "tx_uuid": "0193a6f0-1c2d-7e3f-8a9b-0c1d2e3f4a5b",
-  "type": "sale",
-  "tenant": "0193…",
-  "event": "0193…",
-  "device": "0193…",
-  "key_id": "dk_7",
-  "device_seq": 18342,
-  "prev_hash": "b7f1…(hex SHA-256 van vorige envelope)",
-  "created_at_device": "2026-07-18T21:14:03.512Z",
-  "monotonic_ms": 512330211,
-  "clock_offset_ms": -420,
-  "mode": "site_online",
-  "operator": "0193…",
-  "shift": "0193…",
-  "point_of_sale": "0193…",
-  "config_version": 57,
-  "lines": [
-    { "product": "0193…", "qty": 2, "unit_price": 350, "vat_rate_bp": 2100, "deposit": 100 }
-  ],
-  "total": { "amount": 900, "currency": "EUR" },
-  "payments": [
-    {
-      "method": "wallet",
-      "media": { "type": "nfc_ntag", "uid_hash": "…" },
-      "amount": 900,
-      "authorization": { "by": "local_server", "ref": "0193…", "balance_after": 1150 }
-    }
-  ]
-}
+{"v":2,"type":"payment","tx":"<uuidv7>","event":"<uuid>","device":"<uuid>","terminal":"<uuid>",
+ "seq":7,"prev":"<sha256 van het vorige toestelrecord>","at":"2026-12-05T07:14:28.009Z",
+ "qr":"EOS1:<medium>:<stap>:<code>",
+ "lines":[{"product":"<uuid>","price":"<uuid>","qty":2,"unit":300,"vat":"21","deposit":50}],
+ "amount":700,"currency":"EUR","staff":"<uuid van de aangemelde kassier>"}
 ```
 
-- **Canonicalisatie**: JCS (RFC 8785) vóór hashen/ondertekenen.
-- `hash = SHA-256(canonical(envelope))`; `signature = ES256(device_key, hash)`.
-- `prev_hash` van de eerste envelope na enrollment = hash van de enrollment-registratie.
-- Het toestel **commit de envelope eerst in SQLite** (WAL, `synchronous=FULL`) in de tabel `outbox` en pas daarna verschijnt "betaald" op het scherm.
+- `POST /v1/payments` met `{payload, signature}`. `payload` is de **exacte JSON-string**. De handtekening is ES256 (DER, base64url zonder padding) over precies die bytes. Er is geen canonicalisatie nodig: de bytes worden nooit opnieuw opgebouwd.
+- `seq`/`prev` vormen de hash-chain van het toestel. Genesis is 64 nullen. Tijden hebben de vorm `Y-m-d\TH:i:s.v\Z` (UTC).
+- De POS slaat het verzoek **eerst in zijn outbox** op (SQLite) en verstuurt het pas daarna.
+- `staff` (Sprint 7) is de medewerker die op dit toestel aangemeld is (§6.6). Het veld valt onder de handtekening.
 
-## 5. Synchronisatie
+### 6.2 Controles op de Local Server (in deze volgorde, alles binnen `BEGIN IMMEDIATE`)
 
-### 5.1 Upload (push)
+1. Handtekening tegen de sleutel uit het mTLS-certificaat. Het toestel moet in de configuratie staan en mag niet ingetrokken zijn.
+2. **Idempotentie op `tx`**:
+   - hetzelfde verzoek (zelfde request-hash) geeft dezelfde ondertekende autorisatie terug (`replay`);
+   - een andere inhoud met dezelfde `tx` wordt geweigerd: `tx_reused`.
+2b. Kassier: voor dit toestel moet een actieve sessie bestaan van precies de `staff` uit het verzoek, en die medewerker moet in de configuratie bij deze terminal staan. Anders 401 `staff_not_signed_in` of 403 `staff_not_allowed`.
+3. Toestelketen: `seq` = laatste + 1 en `prev` = laatste hash. Anders volgt 409 `sequence_mismatch` met `expected`. Het tijdstip moet binnen `clock_skew_seconds` liggen.
+4. Tijdslimiet: als het laatste cloudcontact langer dan `max_offline_minutes` geleden is, volgt `offline_too_long`.
+5. Prijzen: elke regel moet bestaan in de getekende catalogus van die terminal. Het totaal wordt herberekend (btw half-to-even, statiegeld zonder btw) en moet gelijk zijn aan `amount`.
+6. `amount ≤ max_transaction_amount`.
+7. QR `EOS1`: het medium moet in een allocatie staan. De code is een TOTP-achtige HMAC met het mediumgeheim, tijdstap ±1 (§6.3).
+8. Per wallet: niet-gesynchroniseerd + `amount ≤ max_wallet_unsynced_amount`. Per terminal: niet-gesynchroniseerd + `amount ≤ max_terminal_unsynced_amount`.
+9. Eén actieve, niet-verlopen en niet-bevroren allocatie van die wallet moet het **volledige** bedrag dekken. Anders volgt `no_offline_budget` of `insufficient_offline_budget`.
+10. Verbruik ophogen, autorisatie toevoegen aan de serverketen, tekenen, auditregel schrijven en committen.
 
-```mermaid
-sequenceDiagram
-    participant POS
-    participant LS as Local Server
-    participant API as Cloud /sync
-    participant L as Ledger
+Elke weigering wordt in de audit log geschreven. Een weigering laat de toestelketen **niet** opschuiven.
 
-    POS->>POS: envelope commit in SQLite outbox
-    POS->>LS: POST /local/v1/transactions (batch ≤ 200)
-    LS->>LS: verifieer signatuur, seq, prev_hash; schrijf in eigen journaal
-    LS-->>POS: ack per tx_uuid (received_by_site)
-    Note over POS: markeert "site-ack", behoudt envelope
-    LS->>API: POST /sync/batches (mTLS, Idempotency-Key = batch_uuid)
-    API->>API: per envelope: dedup (tx_uuid), verifieer, keten-check
-    API->>L: boek journal entry (één DB-transactie per envelope)
-    API-->>LS: resultaat per tx_uuid (accepted / duplicate / rejected / accepted_with_conflict)
-    LS-->>POS: cloud-ack doorgeven bij volgende poll
-    Note over POS: verwijdert envelope pas na cloud-ack + bewaartermijn
+### 6.3 QR-geheimen
+
+De Local Server krijgt bij elke allocatie de geheimen van de actieve QR-media van die wallet. Daarmee kan hij een QR offline controleren. Dat is dezelfde verificatie die de cloud online uitvoert (Sprint 3, `EOS1`). Gevolg: wie de schijf van de Local Server bemachtigt, kan QR-codes namaken voor wallets met een allocatie. Maar hij kan nooit meer uitgeven dan de openstaande allocaties, en alleen via een geregistreerd toestel. Zie §11.
+
+### 6.4 Autorisatie van de Local Server
+
+```json
+{"v":2,"type":"authorization","tx":"<uuid>","event":"<uuid>","server":"<uuid>","seq":42,
+ "prev":"<sha256 vorige serverrecord>","request":"<sha256 van de toestelpayload>",
+ "allocation":"<uuid>","wallet":"<uuid>","amount":700,"remaining":8050,"at":"…"}
 ```
 
-- Zonder Local Server stuurt de POS direct naar `/api/v1/sync/batches`.
-- Batches zijn idempotent (`batch_uuid`); individuele envelopes zijn idempotent (`tx_uuid`). Herhalen is altijd veilig.
-- Verwerking per toestel **in volgorde van `device_seq`**. Een gat (seq ontbreekt) blokkeert niet: latere envelopes worden geboekt, het gat wordt als `sequence_gap`-conflict gemeld en het toestel wordt gevraagd de ontbrekende seq opnieuw te sturen.
-- Envelopes worden op het toestel pas verwijderd na cloud-ack **én** minimaal 7 dagen bewaring (of na eventafsluiting + export).
+Tekening: ES256 met de serversleutel, waarvan het certificaat van de site-CA komt. De POS beschouwt een betaling **alleen als goedgekeurd** als drie voorwaarden gelden:
+- de serverhandtekening klopt voor het vastgepinde servercertificaat;
+- `tx` overeenkomt;
+- `request` de hash is van precies het verzoek dat hij verstuurde.
 
-### 5.2 Download (pull)
+### 6.5 Uitkomsten op de POS
 
-| Stroom | Bron | Inhoud | Mechanisme |
-|---|---|---|---|
-| Config-snapshot | Cloud → LS → POS | Catalogus, prijzen, menu's, operators (PIN-hashes), offline-limieten, protocolinstellingen | Versie-nummer, ondertekend (Ed25519), volledig of delta |
-| Blocklist | Cloud/LS → POS | Geblokkeerde media/wallets/toestellen | Monotone versie, delta-sync, ondertekend |
-| Saldo-deltas | Cloud → LS | Wijzigingen in `wallet_balances` (online opwaarderingen!) | Cursor op `last_journal_entry_id` |
-| Cursor | Cloud → POS/LS | Laatst geboekte `device_seq` | Voor herstel en opschonen |
+| Situatie | POS | Vervolg |
+|---|---|---|
+| Geldige getekende autorisatie | **Betaald** | Verzoek uit de outbox. Toestelketen schuift op. |
+| Getekende weigering (code) | **Niet betaald** | Klant kan anders betalen. |
+| Geen antwoord (LAN weg, timeout, Local Server down) | **Niet betaald — status onbekend** | Nieuwe walletbetalingen worden geblokkeerd (`unresolved_payment`) tot de operator kiest: |
+| ↳ `retryPending()` (klant staat er nog) | | Zelfde `tx` opnieuw. Was hij al geautoriseerd, dan komt dezelfde autorisatie terug. Geen dubbele afboeking. |
+| ↳ `abandonPending()` (klant is weg) | | Alleen `GET /v1/payments/{tx}`. Bestaat hij niet, dan is hij afgebroken en **niet** aangerekend. Bestaat hij wel, dan komt de autorisatie terug. Er wordt nooit opnieuw geautoriseerd. |
 
-POS weigert config of blocklists met ongeldige handtekening.
+Een POS-herstart verandert niets: outbox, sleutel en keten staan in SQLite.
 
-### 5.3 Schaduwsaldo op de Local Server
+### 6.6 Kassiers en kassa-PIN (Sprint 7, ADR-0008)
 
-```
-beschikbaar(wallet) = laatst_bekend_cloud_saldo
-                     − Σ lokaal geautoriseerde, nog niet door cloud bevestigde bestedingen
-                     + Σ lokaal ontvangen cash/kaart-opwaarderingen
-```
+Een toestel wordt eenmalig door een beheerder geregistreerd (§3). Daarna meldt een **medewerker** zich aan met een persoonlijke kassa-PIN van 6 cijfers, die hij in zijn EventOS-profiel instelt (`PUT /me/pos-pin`, met zijn wachtwoord; zwakke PIN's worden geweigerd).
 
-- De Local Server autoriseert een wallet-betaling alleen als `beschikbaar ≥ bedrag`, en registreert de autorisatie (atomisch, SQLite-transactie) vóór het antwoord.
-- Online opwaarderingen (Visitor App) komen binnen via saldo-deltas; bij een weggevallen uplink zijn die tijdelijk niet zichtbaar → de bezoeker kan zijn offline-voucher gebruiken of aan een opwaardeerpunt cash/kaart opladen.
-
-## 6. Autorisatie per modus
-
-| Betaalmiddel | Modus A | Modus B | Modus C |
-|---|---|---|---|
-| NFC-polsband (NTAG, UID) | Cloud autoriseert | Local Server autoriseert op schaduwsaldo | POS autoriseert binnen **offline-limiet per medium** (bv. max € 25 per medium per toestel, max € 500 totaal per toestel), op basis van lokaal gecachte saldi indien beschikbaar |
-| NFC DESFire EV3 (fase 2) | Cloud | Local Server | Saldo-spiegel op de chip, AES-geauthenticeerd en met transactieteller → veilige offline besteding |
-| Visitor App QR | Cloud | Local Server verifieert voucher + teller | POS verifieert voucher-handtekening + teller lokaal |
-| Cash | Altijd | Altijd | Altijd |
-| Kaart (PSP-terminal) | Altijd (terminal heeft eigen connectiviteit) | Afhankelijk van terminal | Afhankelijk van terminal (store-and-forward van de PSP, eigen risico) |
-
-### 6.1 Offline-voucher (Visitor App QR)
-
-1. Online vraagt de app een voucher op: `{voucher_id, wallet, event, cap_amount, valid_until, visitor_device_pubkey}` ondertekend met de **platform config key**. Het `cap_amount` wordt in het ledger **gereserveerd** (wallet → `offline_reserved` subrekening), zodat het niet dubbel uitgegeven kan worden.
-2. Betalen: de app toont een QR met `{voucher, counter, amount_max, nonce, exp (60 s)}`, ondertekend met de visitor device key. De `counter` stijgt monotoon per betaling.
-3. POS verifieert offline: platform-handtekening van voucher, device-handtekening, `exp`, en dat `(voucher_id, counter)` nog niet lokaal gezien is. Bedrag ≤ resterende cap volgens lokale kennis.
-4. Bij sync boekt de cloud de besteding ten laste van de reservering. Hergebruik van dezelfde `(voucher_id, counter)` op een ander toestel → `duplicate`/fraude-conflict; door de reservering is het maximale verlies begrensd tot `cap_amount`.
-5. Na `valid_until` wordt de ongebruikte reservering automatisch vrijgegeven.
-
-## 7. Conflicten en afhandeling
-
-| Conflict | Oorzaak | Automatische afhandeling | Opvolging |
-|---|---|---|---|
-| `duplicate` | Zelfde `tx_uuid` opnieuw ontvangen | Negeren, oorspronkelijk resultaat terugsturen | Geen |
-| `overdraft` | Wallet-saldo onvoldoende bij boeking (parallelle offline besteding) | Boeken; wallet krijgt negatief saldo (schuld), wallet wordt geblokkeerd tot aanzuivering | Dashboard; verrekening bij volgende opwaardering; eventueel afschrijving (verlies organisator) |
-| `blocked_media` | Medium stond op blocklist vóór `created_at_device` en toestel had die versie al | Boeken + fraude-markering | Onderzoek |
-| `sequence_gap` | Ontbrekende `device_seq` | Latere envelopes boeken; gat registreren; toestel vragen opnieuw te sturen | Bij blijvend gat: incident |
-| `chain_break` | `prev_hash` klopt niet | Boeken onder voorbehoud (`quarantined`), toestel schorsen | Forensisch onderzoek |
-| `revoked_device` | Ondertekend door ingetrokken sleutel, na revocatietijdstip | **Weigeren** (`rejected`) | Incident |
-| `invalid_signature` | Vervalst of beschadigd | **Weigeren** | Incident |
-| `clock_skew` | `created_at_device` onaannemelijk (toekomst, of > max. offline duur) | Boeken met servertijd-correctie op basis van `monotonic_ms` + offset | Toestel controleren |
-| `price_mismatch` | Prijs wijkt af van `config_version` | Boeken zoals ondertekend (het is wat de klant betaalde) | Melding manager |
-
-## 8. Risicolimieten (configureerbaar per event)
-
-| Limiet | Standaard |
+| Endpoint (Local Server, mTLS) | Doel |
 |---|---|
-| Max. bedrag per offline transactie (modus C) | € 50 |
-| Max. offline besteding per medium per toestel (modus C) | € 25 |
-| Max. cumulatief offline wallet-volume per toestel (modus C) | € 500 |
-| Max. offline duur vóór Locked | 12 uur |
-| Max. ongesyncte envelopes vóór Locked | 5.000 |
-| Max. offline-voucher per wallet | € 50 |
-| Min. config-versie | Instelbaar bij go-live |
+| `GET /v1/staff` | Namen van wie deze terminal mag bedienen (geen hashes). |
+| `POST /v1/staff/login` `{staff, pin}` | Controleert de PIN (bcrypt) tegen de getekende configuratie, ook zonder internet. Opent de sessie van dit toestel (12 u, één per toestel). Fout: 401 `invalid_pin` met `attempts_left`; na 5 fouten per medewerker of 20 per toestel 5 min `pin_locked`. De PIN en de hash komen nooit in de audit log. |
+| `POST /v1/staff/logout` | Sluit de sessie. |
+| `GET /v1/device/state` | Modus (`online` / `offline` / `locked`), niet-gesynchroniseerde betalingen van dit toestel, laatste cloudcontact, configuratieversie, sessie. |
+| `GET /v1/device/transactions?limit=` | Eigen autorisaties met hun sync-status (`pending` / `synced`). |
+| `GET /v1/catalog` | Ook evenement, verkooppunt, terminal, toestel (namen) en de gebruikte categorieën. |
 
-Het **maximale financiële risico** van offline werking is hiermee per event vooraf te berekenen en wordt in het Organizer Portal getoond.
+In de cloud wordt `staff` bij de synchronisatie de kassier van de verkoop (`sale.user_id`) als die medewerker de terminal volgens de huidige POS-rechten mag gebruiken. Anders wordt de transactie geboekt (de Local Server heeft het geld al geautoriseerd) en gemarkeerd: `staff_not_allowed`, of `staff_missing` zonder `staff`.
 
-## 9. Opslag op het toestel (SQLite)
+## 7. Limieten (beleid per evenement)
 
-| Tabel | Doel |
+`GET/PUT /organizations/{org}/events/{event}/edge/policy`. Standaardwaarden in `config/eventos.php → edge.policy`:
+
+| Instelling | Standaard | Betekenis |
+|---|---|---|
+| `max_transaction_amount` | 10000 | Max. per betaling (cent) |
+| `wallet_allocation_amount` | 15000 | Max. offline budget per wallet per Local Server |
+| `max_wallet_unsynced_amount` | 10000 | Max. niet-gesynchroniseerd per wallet |
+| `max_terminal_unsynced_amount` | 250000 | Max. niet-gesynchroniseerd per terminal |
+| `allocation_ttl_minutes` | 720 | Levensduur van een allocatie |
+| `max_offline_minutes` | 240 | Na zoveel minuten zonder cloudcontact weigert de Local Server elke betaling (mode `locked`) |
+| `clock_skew_seconds` | 120 | Toegestane klokafwijking van de POS |
+
+Een gewijzigd beleid wordt pas actief met de volgende getekende configuratie.
+
+## 8. Synchronisatie
+
+Een sync-ronde van de Local Server verloopt zo: **push → heartbeat → configuratie → allocatiestatus → allocaties aanvullen**. Het doorsturen van autorisaties komt eerst.
+
+`POST /edge/sync/batches`:
+- **Inhoud**: `{batch: uuid, records: [{device_payload, device_signature, server_payload, server_signature}]}`, maximaal 500 records.
+- **Herzenden**: een batch die nog niet bevestigd is, blijft `open` en wordt **met dezelfde uuid en records** opnieuw verstuurd. De cloud geeft dan het opgeslagen resultaat terug.
+- **Controles in de cloud**: beide handtekeningen, de binding (`request`-hash, server, event, terminal) en de ketens.
+- **Status per record**:
+
+| Status | Betekenis | Voorbeelden van codes |
+|---|---|---|
+| `accepted` | Geboekt als verkoop met kanaal `offline`: D 2110.W / C 4000 + 2400 + 2200. Bron `offline_transaction`, idempotency key `offline:<tx>`. | — |
+| `duplicate` | Al bekend, met identieke inhoud. | — |
+| `conflict` | Opgeslagen, maar niet geboekt. De organisator beslist. | `device_revoked`, `allocation_closed`, `allocation_expired`, `currency_mismatch`, `price_mismatch`, `amount_mismatch`, `invalid_qr`, `allocation_exceeded` |
+| `rejected` | Niet opgeslagen: vervalst of ongeldig. | `malformed`, `tx_reused`, `binding_mismatch`, `invalid_server_signature`, `unknown_device`, `terminal_mismatch`, `invalid_device_signature`, `allocation_mismatch`, `server_seq_replayed` |
+
+- **Vlaggen voor controle**: `server_chain_gap`, `server_chain_break`, `device_sequence_reused`, `device_sequence_gap`, `device_chain_break`, `clock_skew`, `future_timestamp`.
+- **Prijscontrole in de cloud**: de prijs moet van dat product en die terminal zijn. Ze moest bestaan op het moment van autorisatie (`created_at`) en mag hooguit `max_offline_minutes + 60` minuten vóór de autorisatie afgesloten zijn (de Local Server kan een prijswijziging nog niet gekend hebben).
+
+## 9. Conflicten, afrekenen en reconciliatie
+
+- **Conflicten**: `GET …/edge/transactions?status=conflict`. Afhandelen gebeurt met `POST …/transactions/{tx}/resolve` en `accept` (boeken) of `write_off` (niet ten laste van de wallet: het bedrag keert bij het afrekenen terug naar de bezoeker, de organisator draagt het verlies). Een notitie is verplicht, net als de rechten `managePos` en `viewFinance`.
+- **Afrekenen**: zie §5. Een open conflict blokkeert de vrijgave van die allocatie.
+- **Reconciliatie op de Local Server**: `local_server reconcile` pusht eerst en vergelijkt dan voor elke allocatie verbruik en aantal met `GET /edge/reconciliation`. Ook de kop van de serverketen wordt vergeleken.
+- **Reconciliatie in de cloud**: de financiële reconciliatie (`POST …/finance/reconciliations`) controleert het saldo van 2110 tegen de open allocaties en de geboekte offline verkopen (check `offline_allocations`).
+
+## 10. Opslag op de Local Server (SQLite)
+
+WAL, `synchronous=FULL`, één bestand per Local Server. Tabellen:
+
+| Tabel | Inhoud |
 |---|---|
-| `outbox` | Envelopes (append-only), sync-status per envelope |
-| `chain_state` | Laatste `device_seq`, `prev_hash` (in dezelfde transactie als de outbox-insert bijgewerkt) |
-| `config` | Actieve ondertekende config-snapshot + versie |
-| `blocklist` | Geblokkeerde media + versie |
-| `balance_cache` | Laatst bekende saldi (alleen indien geleverd door LS/cloud) |
-| `offline_usage` | Offline besteding per medium (voor limieten) |
-| `seen_tokens` | Gebruikte `(voucher_id, counter)` |
-| `shift_state` | Open shift, kaslade-telling |
+| `meta` | Identiteit, token, ketenkop, laatste cloudcontact, `cloud_state` |
+| `config` | Getekende configuratie |
+| `devices` | Toestellen |
+| `allocations` | Getekend document, verbruik, aantal, status |
+| `media` | QR-geheimen |
+| `transactions` | Beide payloads en handtekeningen, sync-status |
+| `batches` | Openstaande en bevestigde sync-batches |
+| `audit_log` | Elke beslissing |
+| `staff_sessions` | Aangemelde medewerker per toestel, met vervaltijd |
+| `pin_attempts` | Mislukte PIN-pogingen en blokkering per toestel en medewerker |
 
-SQLCipher-encryptie, WAL-modus, `synchronous=FULL`. Back-up van de outbox naar Local Server zodra die bereikbaar is (site-ack), zodat verlies/diefstal van één toestel geen transacties kost.
+Een autorisatie is pas zichtbaar voor de POS als ze gecommit is. Zo overleeft ze een stroomonderbreking (gesimuleerd met SIGKILL).
 
-## 10. Testen
+## 11. Bekende risico's en grenzen
 
-- Deterministische simulatie van netwerkpartities (cloud weg, LAN weg, flapping) met meerdere virtuele toestellen.
-- Property-based tests: bij elke volgorde van levering en herhaling geldt *som van geboekte transacties = som van uniek ondertekende envelopes*.
-- Chaos-test vóór elk groot event: stroom/netwerk uittrekken tijdens piek, daarna volledige reconciliatie.
-
-## 11. Walletreserveringen (offline budgetten) – Sprint 4
-
-De reservering uit §6.1 stap 1 is gebouwd; de offline voucher en het afrekenen erop nog niet.
-
-**Wat er nu is**
-
-| Onderdeel | Gedrag |
+| Risico | Maatregel / status |
 |---|---|
-| `POST /visitor/wallets/{wallet}/reservations` (`Idempotency-Key`) | Verplaatst `amount` van `available` (2100.W) naar `offline_reserved` (2110.W): boeking D 2100.W / C 2110.W, bron `wallet_reservation`. Gekoppeld aan het toestel van het access token. |
-| Limiet | Som van actieve reserveringen per wallet ≤ `eventos.reservations.max_amount` (standaard € 50, = "max. offline-voucher per wallet" uit §8). |
-| Geldigheid | `expires_at` = nu + `eventos.reservations.ttl_hours` (standaard 24 u). |
-| `POST …/reservations/{id}/release` | Geeft het ongebruikte deel terug: D 2110.W / C 2100.W, bron `wallet_reservation_release`. Idempotent. |
-| Verlopen | `eventos:finance:maintain` geeft verlopen reserveringen vrij (status `expired`). |
-| Geblokkeerde wallet | Geen nieuwe reserveringen. Bestaande blijven staan: een toestel kan ze offline al bezitten. |
-| Snapshot | Het ondertekende walletsnapshot bevat `reserved_offline`, zodat de app het offline budget kan tonen. |
+| Local Server gestolen of gecompromitteerd (sleutel, token, QR-geheimen op schijf) | Verlies is begrensd tot de openstaande allocaties en de limieten. Intrekken maakt het token ongeldig. Records na intrekking worden conflicten. Schijfversleuteling of TPM valt buiten deze sprint. |
+| Afgebroken verzoek opnieuw ingediend | Een vastgelegd verzoek kan binnen het klokvenster (`clock_skew_seconds`, 120 s) nog door het toestel worden ingediend. Daarvoor zijn de toestelsleutel en een vrije `seq` nodig. `abandonPending` geeft het verzoek niet vrij aan derden. |
+| Local Server valt uit zonder standby | POS'en tonen *niet betaald*. Er is geen fallback. Een tweede Local Server (hot standby) valt buiten deze sprint: dat zou een gedeelde of overgedragen allocatie vereisen. |
+| Enrollment tijdens internetstoring | Niet mogelijk (ontwerpkeuze). |
+| Klok van de Local Server | Allocaties verlopen in de tijd van de cloud. Een verkeerd ingestelde Local Server-klok vangt de cloud op met de vlaggen `clock_skew` en `future_timestamp`. |
+| Cash-verkopen bij een volledige storing | Geen onderdeel van dit protocol (geen walletgeld). |
 
-Gereserveerd tegoed kan online niet uitgegeven worden (de aankoopcontrole kijkt enkel naar `available`) en niet terugbetaald worden zolang het gereserveerd is. Daardoor is het maximale verlies bij dubbel offline besteden begrensd tot het gereserveerde bedrag.
+## 12. Testen
 
-**Ontwerp voor de volgende stap (nog niet gebouwd)**
-
-1. Bij het reserveren geeft de server een voucher terug: `{voucher_id = reservering-uuid, wallet, event, cap_amount, valid_until, device_pubkey}`, ondertekend met de Ed25519-sleutel die nu al de snapshots ondertekent.
-2. De POS verifieert offline voucher, toestelhandtekening, teller en resterende cap (§6.1 stap 2–3).
-3. Bij sync boekt de cloud elke besteding als D 2110.W / C 4000 + 2400 + 2200 met bron `offline_transaction`, en verhoogt `wallet_reservations.consumed_amount` onder een rijlock op de reservering. Een besteding boven de resterende cap wordt een `overdraft`-conflict (§7) en wordt niet uit `available` gehaald.
-4. Vrijgeven of verlopen geeft alleen `amount − consumed_amount` terug. Een reservering mag pas vrijgegeven worden als alle toestellen gesynchroniseerd zijn of de maximale offline duur (§8) verstreken is; tot dan blijft hij `active`.
-5. Een reservering met offline bestedingen wordt `settled` zodra die volledig verwerkt zijn.
+| Laag | Wat | Waar |
+|---|---|---|
+| Cloud | Enrollment, sync, conflicten, afrekenen, terugroepen, onderhoud, tenantgrenzen | `apps/backend/tests/Feature/Edge` |
+| Gedeelde vectoren | PHP ↔ Dart: zelfde bytes, hashes, totalen en handtekeningen | `docs/test-vectors/offline-v2.json` |
+| Local Server | Autorisatieregels, idempotentie, ketens, limieten, budget | `apps/local-server/test` |
+| POS-app (Flutter) | Integratietests QR-scanning, verkoop, offline transacties en herstel na crash, tegen de echte backend en Local Server (`tool/pos_test_env.dart`) | `apps/pos-app/integration_test` |
+| End-to-end simulaties | Echte backend, Local Server als proces, drie POS-clients, TCP-proxies die internet en LAN onderbreken (of alleen het antwoord laten wegvallen), SIGKILL. Scenario's: internet valt uit, Local Server valt uit, POS verliest verbinding, POS herstart, dubbele verzending, onderbroken sync, twee terminals op één budget, ingetrokken toestel, tijdslimiet, terugroepen en afrekenen, reconciliatie. | `apps/local-server/tool/simulate.dart` |

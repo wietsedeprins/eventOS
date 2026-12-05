@@ -36,7 +36,7 @@ class User extends Authenticatable
     /** Never mass-assignable: is_platform_admin, status, email_verified_at. */
     protected $fillable = ['name', 'email', 'password', 'locale'];
 
-    protected $hidden = ['password'];
+    protected $hidden = ['password', 'pos_pin_hash'];
 
     /** Defaults mirrored from the schema, so new instances are complete without a refresh. */
     protected $attributes = ['status' => 'active', 'locale' => 'nl', 'is_platform_admin' => false];
@@ -47,6 +47,7 @@ class User extends Authenticatable
             'email_verified_at' => 'datetime',
             'last_login_at' => 'datetime',
             'password' => 'hashed',
+            'pos_pin_changed_at' => 'datetime',
             'status' => UserStatus::class,
             'is_platform_admin' => 'boolean',
         ];

@@ -1,0 +1,29 @@
+{
+  "description": "Offline payment protocol v2 (docs/OFFLINE-PROTOCOL.md). ES256 signatures in both directions (PHP openssl ↔ Dart pointycastle), exact payload texts, chain hashes, receipt totals and the EOS1 QR inside the request. Used by apps/backend/tests/Feature/SharedTestVectorsTest.php and packages/dart-offline/test/vectors_test.dart.",
+  "device_public_key": "-----BEGIN PUBLIC KEY-----\nMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEM3C6DqPZhXuDUn8Ymtf+AsDexaW9\nnrZ+HGP5uTmZ6R07d30MhS2MnimiNQd3cYvjgweuPfGhqJK7iUmpIyZ9wA==\n-----END PUBLIC KEY-----\n",
+  "server_public_key": "-----BEGIN PUBLIC KEY-----\nMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE588Xa+mozwPi6GUimIyXv9fQleaq\n1OLMwk0iIAMoP7GvouEGr/zb1Mefyk6RRNrL/Yt2kWMa2Q3qfzIXY44O2w==\n-----END PUBLIC KEY-----\n",
+  "record": {
+    "device_payload": "{\"v\":2,\"type\":\"payment\",\"tx\":\"01a24600-0000-7000-8000-000000000001\",\"event\":\"01a24600-0000-7000-8000-0000000000e1\",\"device\":\"01a24600-0000-7000-8000-0000000000d1\",\"terminal\":\"01a24600-0000-7000-8000-0000000000a1\",\"seq\":1,\"prev\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"at\":\"2027-07-10T18:30:00.250Z\",\"qr\":\"EOS1:01a242ff-2875-7d81-8608-9645757acc8d:60508140:87PFP3zS059go59HEKIdUw\",\"lines\":[{\"product\":\"01a24600-0000-7000-8000-0000000000b1\",\"price\":\"01a24600-0000-7000-8000-0000000000c1\",\"qty\":2,\"unit\":300,\"vat\":\"21\",\"deposit\":50},{\"product\":\"01a24600-0000-7000-8000-0000000000b2\",\"price\":\"01a24600-0000-7000-8000-0000000000c2\",\"qty\":1,\"unit\":450,\"vat\":\"6\",\"deposit\":0}],\"amount\":1150,\"currency\":\"EUR\"}",
+    "device_signature": "MEUCIQDszx44PVQQpIycDq8WfATmvrS6GXTyk7eIbxybvzpBfgIgA-es0rn5qLzlz3JQlbDsd30esvTlIuaHyEJ9E_0WYHU",
+    "server_payload": "{\"v\":2,\"type\":\"authorization\",\"tx\":\"01a24600-0000-7000-8000-000000000001\",\"event\":\"01a24600-0000-7000-8000-0000000000e1\",\"server\":\"01a24600-0000-7000-8000-0000000000f1\",\"seq\":1,\"prev\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"request\":\"49f0e33e68fc61fffb52cc01c32a8e20464d4bd08e446d51ac9b6b7d43ab3f70\",\"allocation\":\"01a24600-0000-7000-8000-00000000a110\",\"wallet\":\"01a24600-0000-7000-8000-0000000000aa\",\"amount\":1150,\"remaining\":13850,\"at\":\"2027-07-10T18:30:00.312Z\"}",
+    "server_signature": "MEUCIQDJGgfqH1bJyClwbUe8KhGvDfMZ49DI2MJw1CY0vxzdEwIgTtsmyceICg6HVYpiWT6NwKePBwBXuoxtZNqLFWh5i_g"
+  },
+  "request_hash": "49f0e33e68fc61fffb52cc01c32a8e20464d4bd08e446d51ac9b6b7d43ab3f70",
+  "record_hash": "4842d752e07352319cf62f9f81a4b8e5841d9380ffc983250120798b4f8024c6",
+  "totals": {
+    "amount": 1150,
+    "net": 921,
+    "vat": 129,
+    "deposit": 100
+  },
+  "qr": {
+    "medium": "01a242ff-2875-7d81-8608-9645757acc8d",
+    "secret": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+    "unix_time": 1815244200
+  },
+  "dart_signed": {
+    "public_key": "-----BEGIN PUBLIC KEY-----\nMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEXzAjd5IxpTw396dwkdr4PQf9/5+u\nlol7h4BBMRIYET4rNn0H4nGDvBBpQgktdhU+uDAtzndYZh2UjY+nGvYQdA==\n-----END PUBLIC KEY-----",
+    "message": "{\"v\":2,\"type\":\"payment\",\"tx\":\"01a24600-0000-7000-8000-000000000001\",\"event\":\"01a24600-0000-7000-8000-0000000000e1\",\"device\":\"01a24600-0000-7000-8000-0000000000d1\",\"terminal\":\"01a24600-0000-7000-8000-0000000000a1\",\"seq\":1,\"prev\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"at\":\"2027-07-10T18:30:00.250Z\",\"qr\":\"EOS1:01a242ff-2875-7d81-8608-9645757acc8d:60508140:87PFP3zS059go59HEKIdUw\",\"lines\":[{\"product\":\"01a24600-0000-7000-8000-0000000000b1\",\"price\":\"01a24600-0000-7000-8000-0000000000c1\",\"qty\":2,\"unit\":300,\"vat\":\"21\",\"deposit\":50},{\"product\":\"01a24600-0000-7000-8000-0000000000b2\",\"price\":\"01a24600-0000-7000-8000-0000000000c2\",\"qty\":1,\"unit\":450,\"vat\":\"6\",\"deposit\":0}],\"amount\":1150,\"currency\":\"EUR\"}",
+    "signature": "MEQCIAXX05ql8_gsK0ftedmURE0900Aiknvq_ev68UXlxTv-AiBEc8czEvnM4vEke4H24dgPrE9ROjOMyUPcsYyS6HtyBA"
+  }
+}

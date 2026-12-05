@@ -39,6 +39,9 @@ class WalletReservation extends Model
 
     public const EXPIRED = 'expired';
 
+    /** Released after the local server reported every offline payment (Sprint 6). */
+    public const SETTLED = 'settled';
+
     protected $guarded = ['id', 'organization_id'];
 
     protected $attributes = ['consumed_amount' => 0, 'status' => self::ACTIVE, 'purpose' => 'offline_budget'];
@@ -50,6 +53,8 @@ class WalletReservation extends Model
             'consumed_amount' => 'integer',
             'expires_at' => 'datetime',
             'released_at' => 'datetime',
+            'recall_requested_at' => 'datetime',
+            'transaction_count' => 'integer',
         ];
     }
 

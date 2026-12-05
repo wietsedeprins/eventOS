@@ -1,0 +1,125 @@
+// Integration test: device setup through the UI, and QR scanning — codes that are not EventOS
+// wallet codes, forged and expired codes, a valid code, and (on Android/iOS) the real camera
+// decoder reading a rendered QR image. Needs apps/local-server/tool/pos_test_env.dart.
+import 'dart:io';
+
+import 'package:eventos_pos/core/feedback.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:integration_test/integration_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:mobile_scanner/mobile_scanner.dart';
+import 'package:qr_flutter/qr_flutter.dart';
+
+import 'support/pos_harness.dart';
+
+void main() {
+  IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+
+  late TestEnv env;
+  final pos = PosHarness();
+
+  setUpAll(() async {
+    env = await TestEnv.connect();
+    await env.heal();
+  });
+  tearDownAll(pos.dispose);
+
+  Future<void> toPayScreen(WidgetTester tester) async {
+    await pumpUntil(tester, find.byKey(const Key('checkout')));
+    final product = pos.state(tester).catalog!.products.first;
+    await tester.tap(find.byKey(Key('product-${product.product}')));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('checkout')));
+    await pumpUntil(tester, find.byKey(const Key('scan-hint')));
+  }
+
+  testWidgets('a manager sets up the device through the UI: event, point of sale, terminal, Local Server', (tester) async {
+    await pos.launch(tester);
+    await pumpUntil(tester, find.byKey(const Key('setup-login')));
+    await tester.enterText(find.byKey(const Key('setup-cloud')), env.cloud.toString());
+    await tester.enterText(find.byKey(const Key('setup-email')), env.manager['email'] as String);
+    await tester.enterText(find.byKey(const Key('setup-password')), 'wrong-password');
+    await tester.tap(find.byKey(const Key('setup-login')));
+    await pumpUntil(tester, find.byKey(const Key('setup-error')));
+
+    await tester.enterText(find.byKey(const Key('setup-password')), env.manager['password'] as String);
+    await tester.tap(find.byKey(const Key('setup-login')));
+    await pumpUntil(tester, find.byKey(Key('event-${env.event}')));
+    await tester.tap(find.byKey(Key('event-${env.event}')));
+    await pumpUntil(tester, find.text('Hoofdbar'));
+    await tester.tap(find.text('Hoofdbar'));
+    await pumpUntil(tester, find.text('Terminal 2'));
+    await tester.tap(find.text('Terminal 2'));
+    await pumpUntil(tester, find.byKey(const Key('setup-local-server')));
+    await tester.enterText(find.byKey(const Key('setup-local-server')), env.localServer.toString());
+    await tester.tap(find.byKey(const Key('setup-enroll')));
+
+    await pos.signIn(tester, env.staff);
+    await pumpUntil(tester, find.byKey(const Key('checkout')));
+    expect(textOf(tester, find.byKey(const Key('terminal-id'))), 'Hoofdbar · Terminal 2');
+    expect(pos.vault.values.values.single, startsWith('-----BEGIN'), reason: 'device key in the keystore, not in the database');
+  });
+
+  testWidgets('a code that is not an EventOS wallet QR is refused on the device, nothing is sent', (tester) async {
+    pos.feedback.played.clear();
+    await pos.launch(tester);
+    await toPayScreen(tester);
+    final before = await env.state();
+    for (final code in ['https://example.com/promo', '5410000000000', 'EOS1:not-a-uuid:1:x']) {
+      await pos.scan(tester, code);
+      await pumpUntil(tester, find.text('Dit is geen EventOS-betaalcode'));
+    }
+    expect(pos.feedback.played, everyElement(FeedbackKind.declined));
+    expect(find.byKey(const Key('scan-hint')), findsOneWidget, reason: 'still scanning');
+    expect((await env.state())['authorized'], before['authorized']);
+    expect(pos.controller(tester).history().where((t) => t.status == 'pending'), isEmpty);
+  });
+
+  testWidgets('a forged or expired wallet QR is declined by the Local Server', (tester) async {
+    await pos.launch(tester);
+    await toPayScreen(tester);
+    final valid = await env.qr(0);
+    final parts = valid.split(':'); // EOS1:<medium>:<step>:<mac>
+    final mac = parts[3];
+    final forged = [parts[0], parts[1], parts[2], '${mac.substring(0, 21)}${mac[21] == 'A' ? 'B' : 'A'}'].join(':');
+    final expired = [parts[0], parts[1], '${int.parse(parts[2]) - 20}', mac].join(':');
+    for (final code in [forged, expired]) {
+      await pos.scan(tester, code);
+      await pumpUntil(tester, find.byKey(const Key('result-declined')));
+      expect(textOf(tester, find.byKey(const Key('result-reason'))), contains('QR-code ongeldig'));
+      await tester.tap(find.byKey(const Key('scan-again')));
+      await pumpUntil(tester, find.byKey(const Key('scan-hint')));
+    }
+  });
+
+  testWidgets('a valid wallet QR pays', (tester) async {
+    pos.feedback.played.clear();
+    await pos.launch(tester);
+    await toPayScreen(tester);
+    await pos.scan(tester, await env.qr(1));
+    await pumpUntil(tester, find.byKey(const Key('result-approved')));
+    expect(pos.feedback.played, [FeedbackKind.scanned, FeedbackKind.approved]);
+    await tester.tap(find.byKey(const Key('next-sale')));
+    await pumpUntil(tester, find.byKey(const Key('checkout')));
+  });
+
+  testWidgets(
+    'the camera decoder reads the wallet QR from an image and the payment is approved',
+    (tester) async {
+      await pos.launch(tester);
+      await toPayScreen(tester);
+      final code = await env.qr(0);
+      final png = await QrPainter(data: code, version: QrVersions.auto, gapless: true).toImageData(600);
+      final file = File('${pos.dir.path}/wallet-qr.png')..writeAsBytesSync(png!.buffer.asUint8List());
+      final controller = MobileScannerController(formats: const [BarcodeFormat.qrCode]);
+      final capture = await controller.analyzeImage(file.path, formats: const [BarcodeFormat.qrCode]);
+      await controller.dispose();
+      final decoded = capture?.barcodes.firstOrNull?.rawValue;
+      expect(decoded, code, reason: 'the platform scanner (ML Kit / Vision) decodes the code');
+
+      await pos.scan(tester, decoded!);
+      await pumpUntil(tester, find.byKey(const Key('result-approved')));
+    },
+    skip: !(Platform.isAndroid || Platform.isIOS), // needs the platform's barcode decoder
+  );
+}

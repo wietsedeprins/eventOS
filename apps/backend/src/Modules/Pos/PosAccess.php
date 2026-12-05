@@ -43,6 +43,30 @@ final class PosAccess
             ->exists();
     }
 
+    /**
+     * Would another member be allowed to work the terminal? Evaluated from the database (not the
+     * request's tenant membership): used for the staff list in the local server's signed config
+     * and to verify the cashier of a synced offline sale.
+     */
+    public function memberMayUseTerminal(User $user, Terminal $terminal): bool
+    {
+        /** @var Event $event */
+        $event = Event::query()->findOrFail($terminal->event_id);
+        if ($this->events->memberHolds($user, $event, Permissions::EVENT_POS_MANAGE)) {
+            return true;
+        }
+        if (! $this->events->memberHolds($user, $event, Permissions::EVENT_SALES_CREATE)) {
+            return false;
+        }
+
+        return TerminalAssignment::query()
+            ->where('user_id', $user->id)
+            ->where('point_of_sale_id', $terminal->point_of_sale_id)
+            ->whereNull('revoked_at')
+            ->where(fn (Builder $q) => $q->whereNull('terminal_id')->orWhere('terminal_id', $terminal->id))
+            ->exists();
+    }
+
     /** @return Builder<Terminal> Terminals of the event the user may sell on. */
     public function terminalsFor(User $user, Event $event): Builder
     {

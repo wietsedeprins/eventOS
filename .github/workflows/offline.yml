@@ -1,0 +1,70 @@
+name: offline
+
+# Offline payment protocol v2: shared Dart package, Local Server and the end-to-end failure
+# simulations against the real backend (docs/OFFLINE-PROTOCOL.md, ADR-0007).
+on:
+  push:
+    paths: ['packages/dart-offline/**', 'apps/local-server/**', 'apps/backend/**', 'docs/test-vectors/**', '.github/workflows/offline.yml']
+  pull_request:
+    paths: ['packages/dart-offline/**', 'apps/local-server/**', 'apps/backend/**', 'docs/test-vectors/**', '.github/workflows/offline.yml']
+
+jobs:
+  dart:
+    runs-on: ubuntu-24.04
+    strategy:
+      matrix:
+        package: [packages/dart-offline, apps/local-server]
+    defaults:
+      run:
+        working-directory: ${{ matrix.package }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dart-lang/setup-dart@v1
+        with:
+          sdk: stable
+      - run: dart pub get
+      - run: dart format --output=none --set-exit-if-changed lib test tool
+      - run: dart analyze --fatal-infos
+      - run: dart test
+
+  simulations:
+    runs-on: ubuntu-24.04
+    needs: dart
+    services:
+      mariadb:
+        image: mariadb:11.4
+        env:
+          MARIADB_DATABASE: eventos_sim
+          MARIADB_USER: eventos
+          MARIADB_PASSWORD: secret
+          MARIADB_ROOT_PASSWORD: root
+        ports: ['3306:3306']
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=5s --health-retries=20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: pdo_mysql, intl, bcmath, redis
+          coverage: none
+      - uses: dart-lang/setup-dart@v1
+        with:
+          sdk: stable
+      - name: Backend
+        working-directory: apps/backend
+        run: |
+          composer install --no-interaction --prefer-dist
+          cp .env.example .env && php artisan key:generate
+      - name: Local Server dependencies
+        working-directory: apps/local-server
+        run: dart pub get
+      - name: Failure simulations (internet, Local Server, POS, double send, sync, shared budget, time limit, settlement)
+        working-directory: apps/local-server
+        run: dart run tool/simulate.dart --backend ../backend --database eventos_sim --report build/simulation-report.md
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: offline-simulation-report
+          path: apps/local-server/build/simulation-report.md
