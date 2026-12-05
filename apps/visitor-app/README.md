@@ -2,15 +2,15 @@
 
 Native bezoekersapp voor **iOS en Android**, gebouwd met Flutter en Dart.
 
-Bezoekers maken een account, kiezen een evenement (de app neemt dan de huisstijl van de organisator over), bekijken hun wallet en transacties, bereiden een opwaardering voor en tonen een persoonlijke, roterende QR-code. Eventinformatie en het laatst bekende saldo blijven offline beschikbaar.
+Bezoekers maken een account, kiezen een evenement (de app neemt dan de huisstijl van de organisator over), bekijken hun wallet en transacties, waarderen online op en tonen een persoonlijke, roterende QR-code. Eventinformatie en het laatst bekende saldo blijven offline beschikbaar.
 
-## Functies (Sprint 3)
+## Functies (Sprint 3, opwaarderen bijgewerkt in Sprint 4)
 
 | Domein | Wat |
 |---|---|
 | Authenticatie | Registreren, aanmelden, afmelden, wachtwoordherstel (mail met deep link `eventos://app/reset-password?...` of code), profiel (naam, taal), wachtwoord wijzigen, aangemelde toestellen bekijken en een verloren toestel afmelden |
 | Evenementen | Lijst met zoeken, details met locatie en **bezoekersinformatie**, evenement kiezen, branding per evenement (kleuren en logo van de organisator) |
-| Wallet | Beschikbaar saldo, **gereserveerd offline saldo**, transactiehistoriek, opwaardering voorbereiden (bedrag kiezen; online betalen volgt later) |
+| Wallet | Beschikbaar saldo, **gereserveerd offline saldo**, transactiehistoriek, online opwaarderen: bedrag kiezen → betaalpagina van de provider in de browser (geen kaartgegevens in de app) → status opvolgen; het saldo verandert pas na bevestiging door de server |
 | QR | Persoonlijke QR-code (geheim in secure storage), code vernieuwt elke 30 s lokaal, QR-code vernieuwen, verloren QR-code blokkeren |
 | Offline | Events, walletsnapshot en historiek in SQLite; synchronisatiestatus bovenaan elk scherm; QR-code werkt offline |
 

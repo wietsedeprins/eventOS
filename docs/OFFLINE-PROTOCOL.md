@@ -210,3 +210,29 @@ SQLCipher-encryptie, WAL-modus, `synchronous=FULL`. Back-up van de outbox naar L
 - Deterministische simulatie van netwerkpartities (cloud weg, LAN weg, flapping) met meerdere virtuele toestellen.
 - Property-based tests: bij elke volgorde van levering en herhaling geldt *som van geboekte transacties = som van uniek ondertekende envelopes*.
 - Chaos-test vóór elk groot event: stroom/netwerk uittrekken tijdens piek, daarna volledige reconciliatie.
+
+## 11. Walletreserveringen (offline budgetten) – Sprint 4
+
+De reservering uit §6.1 stap 1 is gebouwd; de offline voucher en het afrekenen erop nog niet.
+
+**Wat er nu is**
+
+| Onderdeel | Gedrag |
+|---|---|
+| `POST /visitor/wallets/{wallet}/reservations` (`Idempotency-Key`) | Verplaatst `amount` van `available` (2100.W) naar `offline_reserved` (2110.W): boeking D 2100.W / C 2110.W, bron `wallet_reservation`. Gekoppeld aan het toestel van het access token. |
+| Limiet | Som van actieve reserveringen per wallet ≤ `eventos.reservations.max_amount` (standaard € 50, = "max. offline-voucher per wallet" uit §8). |
+| Geldigheid | `expires_at` = nu + `eventos.reservations.ttl_hours` (standaard 24 u). |
+| `POST …/reservations/{id}/release` | Geeft het ongebruikte deel terug: D 2110.W / C 2100.W, bron `wallet_reservation_release`. Idempotent. |
+| Verlopen | `eventos:finance:maintain` geeft verlopen reserveringen vrij (status `expired`). |
+| Geblokkeerde wallet | Geen nieuwe reserveringen. Bestaande blijven staan: een toestel kan ze offline al bezitten. |
+| Snapshot | Het ondertekende walletsnapshot bevat `reserved_offline`, zodat de app het offline budget kan tonen. |
+
+Gereserveerd tegoed kan online niet uitgegeven worden (de aankoopcontrole kijkt enkel naar `available`) en niet terugbetaald worden zolang het gereserveerd is. Daardoor is het maximale verlies bij dubbel offline besteden begrensd tot het gereserveerde bedrag.
+
+**Ontwerp voor de volgende stap (nog niet gebouwd)**
+
+1. Bij het reserveren geeft de server een voucher terug: `{voucher_id = reservering-uuid, wallet, event, cap_amount, valid_until, device_pubkey}`, ondertekend met de Ed25519-sleutel die nu al de snapshots ondertekent.
+2. De POS verifieert offline voucher, toestelhandtekening, teller en resterende cap (§6.1 stap 2–3).
+3. Bij sync boekt de cloud elke besteding als D 2110.W / C 4000 + 2400 + 2200 met bron `offline_transaction`, en verhoogt `wallet_reservations.consumed_amount` onder een rijlock op de reservering. Een besteding boven de resterende cap wordt een `overdraft`-conflict (§7) en wordt niet uit `available` gehaald.
+4. Vrijgeven of verlopen geeft alleen `amount − consumed_amount` terug. Een reservering mag pas vrijgegeven worden als alle toestellen gesynchroniseerd zijn of de maximale offline duur (§8) verstreken is; tot dan blijft hij `active`.
+5. Een reservering met offline bestedingen wordt `settled` zodra die volledig verwerkt zijn.

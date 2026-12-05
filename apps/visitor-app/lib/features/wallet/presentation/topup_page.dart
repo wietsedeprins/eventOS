@@ -2,6 +2,7 @@ import 'dart:math';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/api/api_exception.dart';
 import '../../../core/format/money.dart';
@@ -9,8 +10,9 @@ import '../../../shared/widgets/common.dart';
 import '../application/wallet_providers.dart';
 import '../domain/wallet.dart';
 
-/// Prepares an online top-up. Online payment (PSP) follows in a later sprint: the
-/// balance is NOT changed by the app, only by the server once a payment is confirmed.
+/// Online top-up: the server creates a payment at the payment provider, the
+/// visitor pays on the provider's page (no card data in the app), and the
+/// balance changes only once the provider confirms the payment to the server.
 class TopupPage extends ConsumerStatefulWidget {
   const TopupPage({super.key, required this.walletId, this.currency = 'EUR'});
 
@@ -49,6 +51,7 @@ class _TopupPageState extends ConsumerState<TopupPage> {
             idempotencyKey: _idempotencyKey,
           );
       setState(() => _prepared = topup);
+      await _pay(topup);
     } on ApiException catch (e) {
       if (mounted) {
         showMessage(
@@ -58,6 +61,35 @@ class _TopupPageState extends ConsumerState<TopupPage> {
               : (e.fieldErrors.values.firstOrNull ?? e.message),
         );
       }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _pay(PreparedTopup topup) async {
+    final url = topup.checkoutUrl;
+    if (url == null) return;
+    final ok = await launchUrl(
+      Uri.parse(url),
+      mode: LaunchMode.externalApplication,
+    );
+    if (!ok && mounted) {
+      showMessage(context, 'De betaalpagina kon niet geopend worden.');
+    }
+  }
+
+  Future<void> _refresh() async {
+    final prepared = _prepared;
+    if (prepared == null) return;
+    setState(() => _busy = true);
+    try {
+      final topup = await ref
+          .read(walletRepositoryProvider)
+          .topupStatus(widget.walletId, prepared.id);
+      setState(() => _prepared = topup);
+      if (topup.succeeded) ref.invalidate(currentWalletProvider);
+    } on ApiException catch (e) {
+      if (mounted) showMessage(context, e.message);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -114,21 +146,60 @@ class _TopupPageState extends ConsumerState<TopupPage> {
               child: const Text('Verder'),
             ),
           ] else ...[
-            const Icon(Icons.hourglass_top, size: 56),
+            Icon(
+              prepared.succeeded
+                  ? Icons.check_circle
+                  : prepared.isOpen
+                  ? Icons.hourglass_top
+                  : Icons.error_outline,
+              size: 56,
+            ),
             const SizedBox(height: 12),
             Text(
-              'Opwaardering van ${formatMoney(prepared.amount, prepared.currency)} voorbereid',
+              switch (prepared.status) {
+                'succeeded' =>
+                  '${formatMoney(prepared.amount, prepared.currency)} staat op je wallet',
+                'failed' => 'De betaling is mislukt',
+                'cancelled' => 'De betaling werd geannuleerd',
+                'expired' => 'De betaling is verlopen',
+                _ =>
+                  'Betaal ${formatMoney(prepared.amount, prepared.currency)} bij de betaalprovider',
+              },
               textAlign: TextAlign.center,
               style: Theme.of(context).textTheme.titleMedium,
             ),
             const SizedBox(height: 8),
-            const Text(
-              'Online betalen is nog niet beschikbaar. Je saldo verandert pas wanneer een betaling bevestigd is. '
-              'Opwaarderen kan intussen aan de oplaadpunten op het evenement.',
+            Text(
+              prepared.isOpen
+                  ? 'Je saldo verandert pas wanneer de betaling bevestigd is. Kom na het betalen terug naar de app.'
+                  : prepared.succeeded
+                  ? 'Je saldo is bijgewerkt.'
+                  : 'Er werd niets aangerekend op je wallet. Probeer het opnieuw.',
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 24),
-            OutlinedButton(
+            if (prepared.isOpen && prepared.checkoutUrl != null)
+              FilledButton(
+                onPressed: _busy ? null : () => _pay(prepared),
+                child: const Text('Naar de betaalpagina'),
+              ),
+            if (prepared.isOpen) ...[
+              const SizedBox(height: 8),
+              OutlinedButton(
+                onPressed: _busy ? null : _refresh,
+                child: const Text('Status controleren'),
+              ),
+            ],
+            if (!prepared.isOpen && !prepared.succeeded)
+              FilledButton(
+                onPressed: () => setState(() {
+                  _prepared = null;
+                  _idempotencyKey = _newKey();
+                }),
+                child: const Text('Opnieuw proberen'),
+              ),
+            const SizedBox(height: 8),
+            TextButton(
               onPressed: () => Navigator.of(context).maybePop(),
               child: const Text('Terug naar wallet'),
             ),

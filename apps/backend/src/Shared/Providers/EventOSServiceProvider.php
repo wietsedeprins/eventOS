@@ -9,6 +9,8 @@ use EventOS\Modules\Events\Models\Event;
 use EventOS\Modules\Events\Policies\EventPolicy;
 use EventOS\Modules\Identity\Console\GrantPlatformAdminCommand;
 use EventOS\Modules\Identity\Console\SyncRolesCommand;
+use EventOS\Modules\Payments\Console\FinanceMaintenanceCommand;
+use EventOS\Modules\Payments\PaymentProviderManager;
 use EventOS\Modules\Platform\Console\DemoCommand;
 use EventOS\Modules\Platform\PlatformSettings;
 use EventOS\Modules\Tenancy\Events\OrganizationCreated;
@@ -34,7 +36,7 @@ use Illuminate\Validation\Rules\Password;
 /** Wires all EventOS modules into the Laravel application. */
 final class EventOSServiceProvider extends ServiceProvider
 {
-    private const MODULES = ['Audit', 'Identity', 'Tenancy', 'Events', 'Billing', 'Platform', 'Ledger', 'Wallet'];
+    private const MODULES = ['Audit', 'Identity', 'Tenancy', 'Events', 'Billing', 'Platform', 'Ledger', 'Wallet', 'Payments', 'Catalog', 'Pos'];
 
     private const UUID_PATTERN = '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}';
 
@@ -43,6 +45,7 @@ final class EventOSServiceProvider extends ServiceProvider
         // Scoped: reset after every request / queued job (Octane- and worker-safe).
         $this->app->scoped(TenantContext::class);
         $this->app->singleton(PlatformSettings::class);
+        $this->app->singleton(PaymentProviderManager::class);
     }
 
     public function boot(): void
@@ -52,7 +55,7 @@ final class EventOSServiceProvider extends ServiceProvider
         }
 
         if ($this->app->runningInConsole()) {
-            $this->commands([SyncRolesCommand::class, GrantPlatformAdminCommand::class, DemoCommand::class, SigningKeyCommand::class]);
+            $this->commands([SyncRolesCommand::class, GrantPlatformAdminCommand::class, DemoCommand::class, SigningKeyCommand::class, FinanceMaintenanceCommand::class]);
         }
 
         Model::shouldBeStrict(! $this->app->isProduction());
@@ -100,6 +103,7 @@ final class EventOSServiceProvider extends ServiceProvider
         RateLimiter::for('invitations', fn (Request $request) => Limit::perMinute(20)->by('invitations:'.$request->ip()));
         RateLimiter::for('visitor-refresh', fn (Request $request) => Limit::perMinute(30)->by('visitor-refresh:'.$request->ip()));
         RateLimiter::for('visitor-wallet-write', fn (Request $request) => Limit::perMinute(20)->by('wallet-write:'.$principal($request)));
+        RateLimiter::for('payment-webhooks', fn (Request $request) => Limit::perMinute(600)->by('webhooks:'.$request->ip()));
         RateLimiter::for('create-organization', fn (Request $request) => Limit::perHour(10)->by('org:'.$request->user()?->id));
     }
 }

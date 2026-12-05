@@ -59,6 +59,6 @@ class HttpConventionsTest extends TestCase
         $this->assertSame($roles, Role::query()->count());
         $this->assertSame($permissions, Permission::query()->count());
         $this->assertSame(5, $roles);
-        $this->assertSame(18, $permissions);
+        $this->assertSame(30, $permissions);
     }
 }

@@ -4,12 +4,16 @@ declare(strict_types=1);
 
 namespace EventOS\Modules\Ledger;
 
+use EventOS\Modules\Events\Models\Event;
 use EventOS\Modules\Ledger\Enums\AccountCode;
 use EventOS\Modules\Ledger\Models\JournalEntry;
 use EventOS\Modules\Ledger\Models\LedgerAccount;
 use EventOS\Modules\Ledger\Models\LedgerPosting;
-use EventOS\Modules\Wallet\Models\WalletBalance;
+use EventOS\Modules\Wallet\Models\Wallet;
+use EventOS\Modules\Wallet\Models\WalletAccount;
+use EventOS\Modules\Wallet\Models\WalletLedgerLine;
 use EventOS\Shared\Tenancy\TenantContext;
+use EventOS\Shared\Tenancy\TenantScope;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -23,8 +27,9 @@ use LogicException;
  * - Entries are idempotent on (source_type, source_uuid): posting the same source twice
  *   returns the existing entry instead of booking it again.
  * - Entries of one organization form a SHA-256 hash chain (tamper evidence).
- * - The wallet balance projection is updated in the same transaction; a wallet account
- *   can never go negative.
+ * - The wallet projections (wallet_accounts + the append-only wallet_ledger) are updated in
+ *   the same transaction under a row lock; a wallet account can never go negative.
+ * - Nothing is ever updated or deleted: a correction is a counter-entry (reverse()).
  */
 final class LedgerService
 {
@@ -59,6 +64,50 @@ final class LedgerService
                 ->first();
 
             return $existing ?? throw $e;
+        }
+    }
+
+    /**
+     * Counter-entry (tegenboeking) for an earlier entry: the same postings with debit and
+     * credit swapped, linked through reverses_entry_id. An entry can be reversed only once
+     * (unique index); the reversal is itself idempotent on its source.
+     */
+    public function reverse(JournalEntry $original, string $sourceType, string $sourceUuid, string $reason, ?string $actorType = null, ?string $actorUuid = null): JournalEntry
+    {
+        if ($original->organization_id !== $this->tenant->id()) {
+            throw new LogicException('The entry does not belong to the current tenant.');
+        }
+
+        $existing = JournalEntry::query()->where('reverses_entry_id', $original->id)->first();
+        if ($existing !== null) {
+            if ($existing->source_type === $sourceType && $existing->source_uuid === $sourceUuid) {
+                return $existing;
+            }
+            throw new AlreadyReversed;
+        }
+
+        $original->loadMissing('postings.account');
+        $event = Event::query()->withoutGlobalScope(TenantScope::class)->findOrFail($original->event_id);
+        $wallets = Wallet::query()->whereIn('id', $original->postings->pluck('account.wallet_id')->filter()->unique())->get()->keyBy('id');
+
+        $draft = new JournalEntryDraft($event, 'reversal', $sourceType, $sourceUuid, $reason);
+        $draft->reverses = $original;
+        $draft->by($actorType ?? 'system', $actorUuid);
+        foreach ($original->postings as $posting) {
+            $wallet = $posting->account->wallet_id !== null ? $wallets[$posting->account->wallet_id] : null;
+            $posting->direction === 'D'
+                ? $draft->credit($posting->account->code, $posting->amount, $wallet)
+                : $draft->debit($posting->account->code, $posting->amount, $wallet);
+        }
+
+        try {
+            return $this->post($draft);
+        } catch (QueryException $e) {
+            // A concurrent reversal of the same entry from another source won the unique index.
+            if (JournalEntry::query()->where('reverses_entry_id', $original->id)->exists()) {
+                throw new AlreadyReversed;
+            }
+            throw $e;
         }
     }
 
@@ -114,6 +163,9 @@ final class LedgerService
             'description' => $draft->description,
             'source_type' => $draft->sourceType,
             'source_uuid' => $draft->sourceUuid,
+            'reverses_entry_id' => $draft->reverses?->id,
+            'actor_type' => $draft->actorType,
+            'actor_uuid' => $draft->actorUuid,
             'occurred_at' => Carbon::instance($draft->occurredAt ?? now()),
             'prev_hash' => $head?->hash,
             'hash' => str_repeat('0', 64),
@@ -169,7 +221,10 @@ final class LedgerService
             ]);
     }
 
-    /** Update the wallet balance projection; refuses to let a wallet account go negative. */
+    /**
+     * Update the wallet projections for a posting on a wallet account: the balance in
+     * wallet_accounts (row lock, never below zero) and a line in the wallet_ledger.
+     */
     private function project(LedgerPosting $posting, JournalEntry $entry): void
     {
         /** @var LedgerAccount $account */
@@ -178,24 +233,41 @@ final class LedgerService
             return;
         }
 
-        $column = $account->code === AccountCode::WalletCredit ? 'balance' : 'pending_offline';
+        $type = $account->code === AccountCode::WalletCredit ? WalletAccount::AVAILABLE : WalletAccount::OFFLINE_RESERVED;
         // Liability account: a credit increases what the visitor owns.
         $delta = $posting->direction === 'C' ? $posting->amount : -$posting->amount;
 
-        $balance = WalletBalance::query()->whereKey($account->wallet_id)->lockForUpdate()->first()
-            ?? WalletBalance::query()->create(['wallet_id' => $account->wallet_id, 'organization_id' => $entry->organization_id]);
+        DB::table('wallet_accounts')->insertOrIgnore([
+            'organization_id' => $entry->organization_id, 'wallet_id' => $account->wallet_id, 'type' => $type,
+            'balance' => 0, 'version' => 0, 'updated_at' => now(),
+        ]);
+        $walletAccount = WalletAccount::query()
+            ->where('wallet_id', $account->wallet_id)->where('type', $type)
+            ->lockForUpdate()->firstOrFail();
 
-        $new = $balance->{$column} + $delta;
+        $new = $walletAccount->balance + $delta;
         if ($new < 0) {
             throw new InsufficientFunds;
         }
 
-        $balance->forceFill([
-            $column => $new,
+        $walletAccount->forceFill([
+            'ledger_account_id' => $account->id,
+            'balance' => $new,
+            'version' => $walletAccount->version + 1,
             'last_journal_entry_id' => $entry->id,
-            'version' => $balance->version + 1,
             'updated_at' => now(),
         ])->save();
+
+        WalletLedgerLine::query()->create([
+            'wallet_id' => $account->wallet_id,
+            'wallet_account_id' => $walletAccount->id,
+            'journal_entry_id' => $entry->id,
+            'ledger_posting_id' => $posting->id,
+            'entry_type' => $entry->type,
+            'amount' => $delta,
+            'balance_after' => $new,
+            'occurred_at' => $entry->occurred_at,
+        ]);
     }
 
     private function assertBalanced(JournalEntryDraft $draft, string $currency): void
@@ -229,6 +301,15 @@ final class LedgerService
         ]), $postings);
         sort($lines);
 
+        // Added in Sprint 4; only part of the hash when set, so older entries keep their hash.
+        $extra = [];
+        if ($entry->reverses_entry_id !== null) {
+            $extra[] = 'reverses:'.$entry->reverses_entry_id;
+        }
+        if ($entry->actor_type !== null) {
+            $extra[] = 'actor:'.$entry->actor_type.':'.($entry->actor_uuid ?? '');
+        }
+
         return hash('sha256', implode("\n", [
             $entry->prev_hash ?? '',
             $entry->uuid,
@@ -238,6 +319,7 @@ final class LedgerService
             $entry->source_type,
             $entry->source_uuid,
             Carbon::parse($entry->occurred_at)->utc()->format('Y-m-d\TH:i:s.uP'),
+            ...$extra,
             ...$lines,
         ]));
     }

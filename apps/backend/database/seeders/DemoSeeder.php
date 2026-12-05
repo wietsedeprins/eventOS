@@ -5,6 +5,9 @@ namespace Database\Seeders;
 use EventOS\Modules\Billing\Actions\ChangeSubscription;
 use EventOS\Modules\Billing\Enums\SubscriptionStatus;
 use EventOS\Modules\Billing\Models\Plan;
+use EventOS\Modules\Catalog\Models\Product;
+use EventOS\Modules\Catalog\Models\ProductCategory;
+use EventOS\Modules\Catalog\Models\ProductPrice;
 use EventOS\Modules\Events\Enums\EventStatus;
 use EventOS\Modules\Events\Models\Event;
 use EventOS\Modules\Events\Models\EventUser;
@@ -15,6 +18,13 @@ use EventOS\Modules\Identity\Models\Visitor;
 use EventOS\Modules\Ledger\Enums\AccountCode;
 use EventOS\Modules\Ledger\JournalEntryDraft;
 use EventOS\Modules\Ledger\LedgerService;
+use EventOS\Modules\Pos\Enums\PointOfSaleType;
+use EventOS\Modules\Pos\Models\PointOfSale;
+use EventOS\Modules\Pos\Models\Sale;
+use EventOS\Modules\Pos\Models\SaleItem;
+use EventOS\Modules\Pos\Models\Terminal;
+use EventOS\Modules\Pos\Models\TerminalAssignment;
+use EventOS\Modules\Pos\Support\SaleCalculator;
 use EventOS\Modules\Tenancy\Actions\ChangeOrganizationStatus;
 use EventOS\Modules\Tenancy\Actions\CreateOrganization;
 use EventOS\Modules\Tenancy\Actions\InviteMember;
@@ -25,6 +35,7 @@ use EventOS\Modules\Tenancy\Models\Branding;
 use EventOS\Modules\Tenancy\Models\Membership;
 use EventOS\Modules\Tenancy\Models\Organization;
 use EventOS\Modules\Wallet\Actions\SelectEventWallet;
+use EventOS\Modules\Wallet\Models\Wallet;
 use EventOS\Shared\Tenancy\TenantContext;
 use Illuminate\Database\Seeder;
 use Illuminate\Http\UploadedFile;
@@ -122,6 +133,7 @@ class DemoSeeder extends Seeder
             $this->assign($festival, $manager, SystemRoles::EVENT_EVENT_MANAGER);
             $this->assign($festival, $staff, SystemRoles::EVENT_STAFF);
             $this->assign($festival, $bar, SystemRoles::EVENT_STAFF);
+            $this->pointsOfSale($festival, $staff, $bar, $admin);
         });
 
         $this->visitorWallet($org);
@@ -154,7 +166,7 @@ class DemoSeeder extends Seeder
     }
 
     /**
-     * Demo visitor with a wallet on the festival: top-up € 50, purchase € 9 (incl. € 1 cup
+     * Demo visitor with a wallet on the festival: top-up € 50, sale € 9 at the main bar (incl. € 1 cup
      * deposit), € 10 reserved for offline payments, cup returned (+ € 1).
      * Result: € 32 available, € 10 reserved. Booked through the ledger like real transactions.
      */
@@ -174,16 +186,110 @@ class DemoSeeder extends Seeder
                 $festival, $type, 'demo', (string) Str::uuid7(), $description, $this->date($at),
             );
 
-            $this->ledger->post($entry('topup', 'Online opwaardering', '2027-07-09 13:12')
-                ->debit(AccountCode::PspClearing, 5000)->credit(AccountCode::WalletCredit, 5000, $wallet));
-            $this->ledger->post($entry('sale', 'Bar 1 – 2× pils, 1× frisdrank', '2027-07-09 15:40')
-                ->debit(AccountCode::WalletCredit, 900, $wallet)
-                ->credit(AccountCode::Revenue, 661)->credit(AccountCode::VatPayable, 139)->credit(AccountCode::DepositLiability, 100));
+            $this->ledger->post($entry('topup', 'Opwaardering aan de kassa (cash)', '2027-07-09 13:12')
+                ->debit(AccountCode::Cash, 5000)->credit(AccountCode::WalletCredit, 5000, $wallet));
+            $this->demoSale($festival, $wallet, $this->date('2027-07-09 15:40'));
             $this->ledger->post($entry('offline_reservation', 'Gereserveerd voor offline betalen', '2027-07-09 16:05')
                 ->debit(AccountCode::WalletCredit, 1000, $wallet)->credit(AccountCode::OfflineReserved, 1000, $wallet));
             $this->ledger->post($entry('deposit_return', 'Beker teruggebracht', '2027-07-09 18:20')
                 ->debit(AccountCode::DepositLiability, 100)->credit(AccountCode::WalletCredit, 100, $wallet));
         });
+    }
+
+    /**
+     * Catalog and POS of the festival: two bars and a food stand with terminals, categories,
+     * products with prices (one VIP override) and the staff assigned to their terminals.
+     */
+    private function pointsOfSale(Event $festival, User $staff, User $barVolunteer, User $admin): void
+    {
+        $categories = [];
+        foreach (['Bieren' => 1, 'Frisdranken' => 2, 'Eten' => 3, 'Bekers' => 4] as $name => $order) {
+            $categories[$name] = ProductCategory::query()->create(['event_id' => $festival->id, 'name' => $name, 'sort_order' => $order]);
+        }
+        $catalog = [
+            // name, category, VAT, deposit, price, sku
+            ['Pils 25cl', 'Bieren', '21', 50, 300, 'PILS-25'],
+            ['Speciaalbier 33cl', 'Bieren', '21', 50, 450, 'SPEC-33'],
+            ['Frisdrank', 'Frisdranken', '21', 0, 200, 'FRIS'],
+            ['Water', 'Frisdranken', '6', 0, 200, 'WATER'],
+            ['Frietjes', 'Eten', '6', 0, 450, 'FRIET'],
+            ['Veggie burger', 'Eten', '6', 0, 900, 'BURGER-V'],
+            ['Herbruikbare beker', 'Bekers', '0', 0, 100, 'BEKER'],
+        ];
+        $products = [];
+        foreach ($catalog as $i => [$name, $category, $vat, $deposit, $price, $sku]) {
+            $products[$name] = Product::query()->create([
+                'event_id' => $festival->id, 'product_category_id' => $categories[$category]->id, 'name' => $name,
+                'sku' => $sku, 'vat_rate' => $vat, 'deposit_amount' => $deposit, 'sort_order' => $i,
+            ]);
+            ProductPrice::query()->create(['product_id' => $products[$name]->id, 'amount' => $price, 'valid_from' => $this->date('2027-06-01 09:00'), 'created_by_user_id' => $admin->id]);
+        }
+
+        $points = [
+            ['Hoofdbar', PointOfSaleType::Bar, 'Naast podium 1', 3, ['Pils 25cl', 'Speciaalbier 33cl', 'Frisdrank', 'Water', 'Herbruikbare beker']],
+            ['VIP-bar', PointOfSaleType::Bar, 'VIP-tent', 1, ['Pils 25cl', 'Speciaalbier 33cl', 'Frisdrank', 'Water']],
+            ['Foodstand Frit & Co', PointOfSaleType::Food, 'Foodcourt', 2, ['Frietjes', 'Veggie burger', 'Frisdrank', 'Water']],
+        ];
+        foreach ($points as [$name, $type, $location, $terminals, $sells]) {
+            $pos = PointOfSale::query()->create(['event_id' => $festival->id, 'name' => $name, 'type' => $type, 'location' => $location]);
+            for ($n = 1; $n <= $terminals; $n++) {
+                Terminal::query()->create(['event_id' => $festival->id, 'point_of_sale_id' => $pos->id, 'name' => 'Terminal '.$n]);
+            }
+            foreach ($sells as $order => $product) {
+                $pos->products()->attach($products[$product]->id, ['organization_id' => $festival->organization_id, 'sort_order' => $order]);
+            }
+            if ($name === 'VIP-bar') {
+                ProductPrice::query()->create(['product_id' => $products['Speciaalbier 33cl']->id, 'point_of_sale_id' => $pos->id, 'amount' => 500, 'valid_from' => $this->date('2027-06-01 09:00'), 'created_by_user_id' => $admin->id]);
+            }
+        }
+
+        $hoofdbar = PointOfSale::query()->where('event_id', $festival->id)->where('name', 'Hoofdbar')->sole();
+        $food = PointOfSale::query()->where('event_id', $festival->id)->where('name', 'Foodstand Frit & Co')->sole();
+        // The staff member works the whole main bar; the bar volunteer one terminal of the food stand.
+        TerminalAssignment::query()->create(['event_id' => $festival->id, 'point_of_sale_id' => $hoofdbar->id, 'user_id' => $staff->id, 'assigned_by_user_id' => $admin->id]);
+        TerminalAssignment::query()->create([
+            'event_id' => $festival->id, 'point_of_sale_id' => $food->id, 'terminal_id' => $food->terminals()->orderBy('id')->value('id'),
+            'user_id' => $barVolunteer->id, 'assigned_by_user_id' => $admin->id,
+        ]);
+    }
+
+    /** The demo visitor's sale at the main bar: 2× pils (with cup deposit) and a soft drink. */
+    private function demoSale(Event $festival, Wallet $wallet, Carbon $at): void
+    {
+        $terminal = Terminal::query()->where('event_id', $festival->id)->whereHas('pointOfSale', fn ($q) => $q->where('name', 'Hoofdbar'))->orderBy('id')->firstOrFail();
+        $cashier = User::query()->where('email', self::ACCOUNTS['staff'])->sole();
+        $products = Product::query()->where('event_id', $festival->id)->whereIn('name', ['Pils 25cl', 'Frisdrank'])->get()->keyBy('name');
+        $lines = [];
+        foreach ([['Pils 25cl', 2], ['Frisdrank', 1]] as [$name, $quantity]) {
+            $product = $products[$name];
+            $price = ProductPrice::query()->where('product_id', $product->id)->whereNull('point_of_sale_id')->whereNull('valid_until')->sole();
+            $lines[] = ['product' => $product, 'price' => $price, 'description' => $product->name, 'quantity' => $quantity,
+                'unit_price' => $price->amount, 'vat_rate' => $product->vat_rate, 'deposit' => $product->deposit_amount];
+        }
+        $cart = SaleCalculator::compute($lines);
+
+        $sale = new Sale([
+            'event_id' => $festival->id, 'point_of_sale_id' => $terminal->point_of_sale_id, 'terminal_id' => $terminal->id, 'number' => 1,
+            'wallet_id' => $wallet->id, 'user_id' => $cashier->id, 'amount' => $cart['amount'], 'vat_amount' => $cart['vat'],
+            'deposit_amount' => $cart['deposit'], 'currency' => $wallet->currency, 'idempotency_key' => 'demo-sale-'.Str::random(20),
+        ]);
+        $sale->uuid = (string) Str::uuid7();
+        $sale->journal_entry_id = $this->ledger->post(
+            (new JournalEntryDraft($festival, 'sale', 'sale', $sale->uuid, 'Verkoop Hoofdbar / Terminal 1 #1', $at))
+                ->debit(AccountCode::WalletCredit, $cart['amount'], $wallet)
+                ->credit(AccountCode::Revenue, $cart['net'])->credit(AccountCode::VatPayable, $cart['vat'])->credit(AccountCode::DepositLiability, $cart['deposit'])
+                ->by('user', $cashier->uuid)
+        )->id;
+        $sale->created_at = $sale->updated_at = $at;
+        $sale->save();
+        foreach ($cart['lines'] as $i => $line) {
+            SaleItem::query()->create([
+                'sale_id' => $sale->id, 'product_id' => $lines[$i]['product']->id, 'product_price_id' => $lines[$i]['price']->id,
+                'description' => $line['description'], 'quantity' => $line['quantity'], 'unit_price' => $line['unit_price'], 'vat_rate' => $line['vat_rate'],
+                'deposit' => $line['deposit'], 'line_total' => $line['line_total'], 'vat_amount' => $line['vat_amount'], 'created_at' => $at,
+            ]);
+        }
+        $terminal->forceFill(['last_sale_number' => 1, 'last_used_at' => $at])->save();
     }
 
     private function user(string $name, string $email): User

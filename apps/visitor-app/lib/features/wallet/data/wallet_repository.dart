@@ -133,8 +133,9 @@ class WalletRepository {
     }
   }
 
-  /// Prepares an online top-up. The idempotency key must be generated once per
-  /// user intent and reused on retries, so a retry never creates a second top-up.
+  /// Starts an online top-up and returns the provider's checkout URL. The
+  /// idempotency key must be generated once per user intent and reused on
+  /// retries, so a retry never creates a second payment.
   Future<PreparedTopup> prepareTopup(
     String walletId, {
     required int amount,
@@ -145,6 +146,16 @@ class WalletRepository {
         '/visitor/wallets/$walletId/topups',
         data: {'amount': amount},
         options: Options(headers: {'Idempotency-Key': idempotencyKey}),
+      ),
+    );
+    return PreparedTopup.fromJson(data['data'] as Map<String, dynamic>);
+  }
+
+  /// Current status of a top-up (the server asks the provider while it is open).
+  Future<PreparedTopup> topupStatus(String walletId, String topupId) async {
+    final data = await _call(
+      () => dio.get<Map<String, dynamic>>(
+        '/visitor/wallets/$walletId/topups/$topupId',
       ),
     );
     return PreparedTopup.fromJson(data['data'] as Map<String, dynamic>);

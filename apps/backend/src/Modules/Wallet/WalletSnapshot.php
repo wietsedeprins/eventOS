@@ -19,7 +19,7 @@ final class WalletSnapshot
     /** @return array{data: string, signature: string, key_id: string, algorithm: string} */
     public function for(Wallet $wallet): array
     {
-        $balance = $wallet->balance;
+        $balance = $wallet->balances();
 
         $data = json_encode([
             'v' => 1,
@@ -27,9 +27,9 @@ final class WalletSnapshot
             'event_id' => $wallet->event->uuid,
             'currency' => $wallet->currency,
             'status' => $wallet->status->value,
-            'available' => $balance->balance ?? 0,
-            'reserved_offline' => $balance->pending_offline ?? 0,
-            'version' => $balance->version ?? 0,
+            'available' => $balance['available'],
+            'reserved_offline' => $balance['reserved_offline'],
+            'version' => $balance['version'],
             'issued_at' => now()->utc()->format('Y-m-d\TH:i:s\Z'),
         ], JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
 

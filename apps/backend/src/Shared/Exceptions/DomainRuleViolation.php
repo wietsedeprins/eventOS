@@ -16,6 +16,8 @@ class DomainRuleViolation extends RuntimeException
         public readonly string $errorCode,
         string $message,
         public readonly int $status = 409,
+        /** @var array<string, mixed> Extra machine-readable members for the problem document. */
+        public readonly array $context = [],
     ) {
         parent::__construct($message);
     }

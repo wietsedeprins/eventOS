@@ -36,4 +36,9 @@ jobs:
       - run: composer audit
       - run: vendor/bin/pint --test
       - run: cp .env.example .env && php artisan key:generate
+      - name: Database for the concurrency tests (parallel processes, no RefreshDatabase)
+        run: |
+          mysql -h127.0.0.1 -uroot -proot -e "CREATE DATABASE eventos_concurrency CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci; GRANT ALL ON eventos_concurrency.* TO 'eventos'@'%';"
       - run: php artisan test
+        env:
+          CONCURRENCY_TESTS_REQUIRED: '1'

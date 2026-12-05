@@ -36,6 +36,8 @@ final class Permissions
 
     public const AUDIT_VIEW = 'audit.view';
 
+    public const FINANCE_VIEW = 'finance.view';
+
     // Event scope
     public const EVENT_VIEW = 'event.view';
 
@@ -48,6 +50,28 @@ final class Permissions
     public const EVENT_MEMBERS_VIEW = 'event.members.view';
 
     public const EVENT_MEMBERS_MANAGE = 'event.members.manage';
+
+    public const EVENT_WALLETS_VIEW = 'event.wallets.view';
+
+    public const EVENT_WALLETS_MANAGE = 'event.wallets.manage';
+
+    public const EVENT_WALLETS_TOPUP = 'event.wallets.topup';
+
+    public const EVENT_SALES_CREATE = 'event.sales.create';
+
+    public const EVENT_REFUNDS_CREATE = 'event.refunds.create';
+
+    public const EVENT_FINANCE_VIEW = 'event.finance.view';
+
+    public const EVENT_CATALOG_VIEW = 'event.catalog.view';
+
+    public const EVENT_CATALOG_MANAGE = 'event.catalog.manage';
+
+    public const EVENT_POS_MANAGE = 'event.pos.manage';
+
+    public const EVENT_SALES_VIEW = 'event.sales.view';
+
+    public const EVENT_SALES_VOID = 'event.sales.void';
 
     /** @return array<string, array{scope: RoleScope, description: string}> */
     public static function all(): array
@@ -68,12 +92,24 @@ final class Permissions
             self::EVENTS_MANAGE_ALL => ['scope' => $org, 'description' => 'Alle evenementen volledig beheren'],
             self::SUBSCRIPTION_VIEW => ['scope' => $org, 'description' => 'Abonnement bekijken'],
             self::AUDIT_VIEW => ['scope' => $org, 'description' => 'Auditlog bekijken'],
+            self::FINANCE_VIEW => ['scope' => $org, 'description' => 'Financiële reconciliatie bekijken en uitvoeren'],
             self::EVENT_VIEW => ['scope' => $event, 'description' => 'Evenement bekijken'],
             self::EVENT_UPDATE => ['scope' => $event, 'description' => 'Evenement wijzigen'],
             self::EVENT_CHANGE_STATUS => ['scope' => $event, 'description' => 'Status van evenement wijzigen'],
             self::EVENT_DELETE => ['scope' => $event, 'description' => 'Conceptevenement verwijderen'],
             self::EVENT_MEMBERS_VIEW => ['scope' => $event, 'description' => 'Teamleden van evenement bekijken'],
             self::EVENT_MEMBERS_MANAGE => ['scope' => $event, 'description' => 'Teamleden van evenement beheren'],
+            self::EVENT_WALLETS_VIEW => ['scope' => $event, 'description' => 'Wallets en transacties bekijken'],
+            self::EVENT_WALLETS_MANAGE => ['scope' => $event, 'description' => 'Wallets blokkeren en deblokkeren'],
+            self::EVENT_WALLETS_TOPUP => ['scope' => $event, 'description' => 'Wallets opwaarderen aan de kassa (cash/kaart)'],
+            self::EVENT_SALES_CREATE => ['scope' => $event, 'description' => 'Verkopen registreren op een toegewezen terminal'],
+            self::EVENT_REFUNDS_CREATE => ['scope' => $event, 'description' => 'Aankopen terugdraaien en saldo terugbetalen'],
+            self::EVENT_FINANCE_VIEW => ['scope' => $event, 'description' => 'Financieel rapport van evenement bekijken'],
+            self::EVENT_CATALOG_VIEW => ['scope' => $event, 'description' => 'Productcatalogus bekijken'],
+            self::EVENT_CATALOG_MANAGE => ['scope' => $event, 'description' => 'Categorieën, producten en prijzen beheren'],
+            self::EVENT_POS_MANAGE => ['scope' => $event, 'description' => 'Verkooppunten, terminals en kassatoewijzingen beheren'],
+            self::EVENT_SALES_VIEW => ['scope' => $event, 'description' => 'Alle verkopen van het evenement bekijken'],
+            self::EVENT_SALES_VOID => ['scope' => $event, 'description' => 'Eigen recente verkoop annuleren'],
         ];
     }
 

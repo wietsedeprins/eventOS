@@ -23,7 +23,7 @@ final class WalletController
 
         $wallets = Wallet::acrossTenants()
             ->where('visitor_id', $visitor->id)
-            ->with(['event.organization.branding', 'balance', 'activeQrMedium'])
+            ->with(['event.organization.branding', 'accounts', 'activeQrMedium'])
             ->latest('id')
             ->limit(100)
             ->get();
@@ -43,7 +43,7 @@ final class WalletController
         $visitor = $request->user();
         $result = $select($visitor, PublicEventController::findVisible($event));
 
-        $wallet = $result['wallet']->load(['event.organization.branding', 'balance', 'activeQrMedium']);
+        $wallet = $result['wallet']->load(['event.organization.branding', 'accounts', 'activeQrMedium']);
 
         return WalletResource::make($wallet)->response()->setStatusCode($result['created'] ? 201 : 200);
     }
