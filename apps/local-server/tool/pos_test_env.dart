@@ -49,9 +49,7 @@ Future<void> main(List<String> argv) async {
   // 0.0.0.0 so an emulator's 10.0.2.2 (the host's loopback) and a device on the LAN can reach it.
   cloud.process =
       await Process.start(php, ['artisan', 'serve', '--host=0.0.0.0', '--port=$cloudPort', '--no-reload'], workingDirectory: backendDir, environment: env);
-  cloud.process.stdout.drain<void>();
-  cloud.process.stderr.drain<void>();
-  await waitFor('backend', () async => (await cloud.organizer('GET', 'edge/policy')).$1 == 200);
+  await waitForBackend(cloud);
 
   final internet = Link('internet (Local Server ⇄ cloud)', cloudPort);
   await internet.start();

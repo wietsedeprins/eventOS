@@ -1,12 +1,12 @@
 # EventOS offline simulaties
 
-Uitgevoerd op 2026-12-05T08:09:06.892505Z — **12/12 scenario's geslaagd**, 63 controles.
+Uitgevoerd op 2026-12-05T10:42:44.090675Z — **12/12 scenario's geslaagd**, 65 controles.
 
 Echte componenten: Laravel-backend (MariaDB `eventos_sim`), Local Server als apart proces (SQLite, HTTPS met mTLS), drie POS-clients (eigen SQLite, P-256-sleutels). Internet- en LAN-storingen via TCP-proxies; crash via SIGKILL.
 
 ## ✅ 0. Registratie en configuratie (online)
 
-Local Server registreert zich met een eenmalige code en CSR, ontvangt een servercertificaat van de site-CA, de getekende configuratie (catalogus) en vooraf gereserveerde offline budgetten. Drie POS-toestellen registreren zich via de Local Server (mTLS-clientcertificaat); een kassier meldt zich aan met de kassa-PIN, die de Local Server ook offline controleert. _(2.3 s)_
+Local Server registreert zich met een eenmalige code en CSR, ontvangt een servercertificaat van de site-CA, de getekende configuratie (catalogus) en vooraf gereserveerde offline budgetten. Drie POS-toestellen registreren zich via de Local Server (mTLS-clientcertificaat); een kassier meldt zich aan met de kassa-PIN, die de Local Server ook offline controleert. _(2.4 s)_
 
 - ✔ 3 POS-toestellen geregistreerd met een clientcertificaat van de site-CA
 - ✔ zonder aangemelde kassier geen verkoop (staff_not_signed_in)
@@ -22,7 +22,7 @@ Local Server registreert zich met een eenmalige code en CSR, ontvangt een server
 
 ## ✅ 1. DEMO — Internet valt uit
 
-De internetverbinding van de Local Server valt weg. Betalingen die binnen het vooraf gereserveerde budget vallen, worden lokaal geautoriseerd, getekend en in het lokale grootboek bewaard; na herstel worden ze gesynchroniseerd en gereconcilieerd. _(1.4 s)_
+De internetverbinding van de Local Server valt weg. Betalingen die binnen het vooraf gereserveerde budget vallen, worden lokaal geautoriseerd, getekend en in het lokale grootboek bewaard; na herstel worden ze gesynchroniseerd en gereconcilieerd. _(2.2 s)_
 
 - ✔ Local Server detecteert de storing (mode: offline)
 - ✔ 8 walletbetalingen goedgekeurd ZONDER internet (getekende autorisatie geverifieerd door de POS)
@@ -87,7 +87,7 @@ De cloud verwerkt een sync-batch maar het antwoord bereikt de Local Server niet.
 
 ## ✅ 7. Twee terminals gebruiken hetzelfde offline budget
 
-Wallet D heeft € 10 offline budget. Drie terminals rekenen tegelijk € 3,50 af: de Local Server serialiseert (SQLite BEGIN IMMEDIATE) — exact twee worden goedgekeurd, de derde geweigerd. _(0.9 s)_
+Wallet D heeft € 10 offline budget. Drie terminals rekenen tegelijk € 3,50 af: de Local Server serialiseert (SQLite BEGIN IMMEDIATE) — exact twee worden goedgekeurd, de derde geweigerd. _(1.0 s)_
 
 - ✔ exact 2 van 3 goedgekeurd
 - ✔ de derde: insufficient_offline_budget
@@ -97,14 +97,14 @@ Wallet D heeft € 10 offline budget. Drie terminals rekenen tegelijk € 3,50 a
 
 ## ✅ 8. Ingetrokken POS-toestel
 
-De organisator trekt een toestel in. Na de configuratie-update weigert de Local Server dat toestel (certificaat blijft technisch geldig, maar de fingerprint is niet langer actief). _(0.3 s)_
+De organisator trekt een toestel in. Na de configuratie-update weigert de Local Server dat toestel (certificaat blijft technisch geldig, maar de fingerprint is niet langer actief). _(1.1 s)_
 
 - ✔ organisator trekt Kassa 3 in
 - ✔ betaling van het ingetrokken toestel geweigerd
 
 ## ✅ 9. Tijdslimiet zonder cloudcontact
 
-Beleid: max. 1 minuut zonder cloudcontact. Na die tijd weigert de Local Server elke walletbetaling (geen onbeperkte offline periode); na herstel gaat het verder. _(63.8 s)_
+Beleid: max. 1 minuut zonder cloudcontact. Na die tijd weigert de Local Server elke walletbetaling (geen onbeperkte offline periode); na herstel gaat het verder. _(64.0 s)_
 
 - ✔ kort na de storing: nog goedgekeurd
 - ✔ na 1 minuut: geweigerd (offline_too_long)
@@ -117,15 +117,18 @@ De organisator roept het offline budget van wallet A terug. De Local Server bevr
 - ✔ organisator roept het budget terug
 - ✔ geen betalingen meer op het teruggeroepen budget
 - ✔ cloud: beschikbaar = € 200 − verbruik, niets meer gereserveerd
-- ℹ verbruikt: 5600; terug naar beschikbaar: 9400; cloud: {"available":14400,"reserved_offline":0,"version":37,"as_of":"2026-12-05T08:10:35Z"}
+- ℹ verbruikt: 5600; terug naar beschikbaar: 9400; cloud: {"available":14400,"reserved_offline":0,"version":41,"as_of":"2026-12-05T10:44:14Z"}
 
 ## ✅ 11. Reconciliatie
 
 Lokaal grootboek ⇄ cloud: per allocatie het verbruik en aantal transacties, de kop van de getekende keten, en de volledige cloud-reconciliatie (incl. de nieuwe controle offline_allocations). _(0.1 s)_
 
-- ✔ geen verschillen per allocatie (14 gecontroleerd)
+- ✔ geen verschillen per allocatie (15 gecontroleerd)
 - ✔ kop van de keten identiek (seq 22)
 - ✔ cloud-reconciliatie: balanced
 - ✔ geen ketenbreuken of tijdsafwijkingen gemarkeerd
+- ✔ synchronisatiestatus: in_sync, geen ontbrekende records
+- ✔ niets in quarantaine
 - ℹ cloud: {"accepted":{"count":22,"amount":9100}}; gemarkeerd voor controle: 0
+- ℹ sync-status: in_sync; cloud seq 22, lokaal 22; batches {"count":11,"records":22,"last_at":"2026-12-05 10:44:13"}
 

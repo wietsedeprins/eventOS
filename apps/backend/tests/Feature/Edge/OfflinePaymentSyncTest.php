@@ -155,7 +155,11 @@ class OfflinePaymentSyncTest extends TestCase
 
         $this->assertSame(9000, WalletReservation::acrossTenants()->where('uuid', $grant['allocation'])->value('consumed_amount'));
         $this->asUser($this->member($this->org), 'GET', $this->eventUrl('edge/transactions?status=conflict'))->assertOk()->assertJsonCount(3, 'data');
-        $this->assertSame('balanced', $this->reconcile()->status);
+        // The ledger agrees; what the local server authorized but the cloud did not book is a
+        // registered difference until the organizer decides (Sprint 8).
+        $run = $this->reconcile();
+        $this->assertSame(['offline_sync'], array_values(array_unique(array_column($run->discrepancies, 'check'))));
+        $this->assertSame(3, $run->totals['offline_conflicts']);
     }
 
     public function test_settlement_requires_every_payment_and_returns_only_the_unused_part(): void
@@ -234,9 +238,10 @@ class OfflinePaymentSyncTest extends TestCase
         $this->assertSame(['server_chain_gap', 'device_sequence_gap'], $result['flags']);
         $this->asUser($this->member($this->org), 'GET', $this->eventUrl('edge/status'))->assertOk()->assertJsonPath('data.flagged_transactions', 1);
 
-        // An old server sequence number again (not a duplicate) is refused.
-        $this->server['seq'] = 1;
-        $this->sync([$this->record($grant['allocation'], [['product' => $beer, 'qty' => 1]])])->assertOk()->assertJsonPath('data.results.0.code', 'server_seq_replayed');
+        // A used server sequence number again (not a duplicate) is refused and quarantined.
+        $this->server['seq'] = 0;
+        $this->sync([$this->record($grant['allocation'], [['product' => $beer, 'qty' => 1]])])->assertOk()
+            ->assertJsonPath('data.results.0.status', 'rejected')->assertJsonPath('data.results.0.code', 'server_seq_reused');
     }
 
     public function test_recall_and_blocked_wallets_tell_the_server_to_stop_spending(): void
@@ -280,6 +285,7 @@ class OfflinePaymentSyncTest extends TestCase
         // A payment that still arrives now is a conflict, not a booking.
         $late = $this->record($grant['allocation'], [['product' => $beer, 'qty' => 1]], [], [], time() - 85 * 3600);
         $this->sync([$late])->assertOk()->assertJsonPath('data.results.0.code', 'allocation_closed');
-        $this->assertSame('balanced', $this->reconcile()->status);
+        $run = $this->reconcile();
+        $this->assertSame([['check' => 'offline_sync', 'expected' => 500, 'actual' => 0]], array_map(fn ($d) => array_intersect_key($d, array_flip(['check', 'expected', 'actual'])), $run->discrepancies));
     }
 }
