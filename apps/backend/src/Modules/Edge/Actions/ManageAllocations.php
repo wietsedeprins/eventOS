@@ -9,6 +9,7 @@ use EventOS\Modules\Edge\Models\AllocationRequest;
 use EventOS\Modules\Edge\Models\LocalServer;
 use EventOS\Modules\Edge\Models\OfflinePolicy;
 use EventOS\Modules\Edge\Models\OfflineTransaction;
+use EventOS\Modules\Edge\Models\SyncAnomaly;
 use EventOS\Modules\Edge\Support\Protocol;
 use EventOS\Modules\Edge\Support\SignedDocument;
 use EventOS\Modules\Events\Enums\EventStatus;
@@ -222,8 +223,13 @@ final class ManageAllocations
             $known = OfflineTransaction::query()->where('wallet_reservation_id', $locked->id)
                 ->selectRaw('COUNT(*) AS n, COALESCE(SUM(amount), 0) AS total, SUM(status = ?) AS open', [OfflineTransaction::CONFLICT])->first();
             if ((int) $known->total !== $consumed || (int) $known->n !== $count) {
+                // Records of this allocation in quarantine (Sprint 8) explain the difference; the
+                // allocation then stays open until a person decides, or expires on cloud figures.
+                $quarantined = SyncAnomaly::query()->where('allocation_uuid', $locked->uuid)->where('kind', SyncAnomaly::QUARANTINE)
+                    ->where('status', SyncAnomaly::OPEN)->selectRaw('COUNT(*) AS n, COALESCE(SUM(amount), 0) AS amount')->first();
                 throw new DomainRuleViolation('unsynced_transactions', 'De cloud kent nog niet alle betalingen van deze allocatie. Synchroniseer eerst.', 409, [
                     'cloud_consumed' => (int) $known->total, 'cloud_transaction_count' => (int) $known->n,
+                    'quarantined_count' => (int) ($quarantined->n ?? 0), 'quarantined_amount' => (int) ($quarantined->amount ?? 0),
                 ]);
             }
             if ((int) $known->open > 0) {

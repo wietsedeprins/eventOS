@@ -88,6 +88,12 @@ Elke grens heeft eigen **route-bestanden, middleware-stack, rate limits en OpenA
 - `servers` (GET/POST, `/{id}/revoke`), `devices` (GET/POST, `/{id}/revoke`), `policy` (GET/PUT), `status`
 - `transactions` (GET, `?status=conflict`), `transactions/{tx}/resolve` (`accept`/`write_off` + notitie; ook `viewFinance`)
 - `allocations/{id}/recall`
+- **Sprint 8 – synchronisatie** ([OFFLINE-PROTOCOL.md §8.1–8.3](OFFLINE-PROTOCOL.md)):
+  - `sync-status`: per Local Server de kop in cloud en lokaal, ontbrekende `server_seq`-reeksen, batches, open quarantaine, reviews, conflicten en allocaties.
+  - `anomalies` (GET, `?status=open|resolved&kind=quarantine|review&server=`) en `anomalies/{id}` (met het letterlijke record).
+  - `anomalies/{id}/resolve`: `{action: dismiss|reprocess|acknowledge, note}`, notitie verplicht, ook `viewFinance`, geauditeerd. Foutcodes `anomaly_already_resolved` (409), `invalid_resolution` en `record_unavailable` (422).
+  - Een sync-resultaat `rejected` bevat nu `quarantine: <uuid>`. Een laat record dat een gat vult, krijgt `late: true`. Nieuwe weigercodes: `allocation_unknown` en `server_seq_reused`. `server_seq_replayed` verdwijnt.
+  - `release` met records in quarantaine: `409 unsynced_transactions` met `quarantined_count` en `quarantined_amount`.
 
 **Integrations**
 - `GET /integrations/events/{e}/sales` · `GET /integrations/wallets/{w}`
@@ -122,8 +128,14 @@ Alle bedragen zijn **integer eurocenten**. 🔁 = header `Idempotency-Key` (16�
 | `POST pos/terminals/{terminal}/sales` 🔁 | Verkoop met `wallet` (uuid) of `qr`, producten uit de catalogus – zie **§2.3** (Sprint 5 vervangt de vrije `purchases` uit Sprint 4) |
 | `GET refunds` | Alle refunds van het event |
 | `GET finance/report` | Financieel rapport uit het grootboek (`event.finance.view`) |
+| `GET finance/revenue` | Sprint 8: omzet per verkooppunt en per terminal, online/offline, opwaarderingen, refunds, openstaande offline allocaties, reconciliatieverschillen (`event.finance.view`) |
 
-Op organisatieniveau: `GET`/`POST /organizations/{organization}/finance/reconciliations` en `GET …/{id}` (`finance.view`).
+Op organisatieniveau (`finance.view`):
+- `GET`/`POST /organizations/{organization}/finance/reconciliations` en `GET …/{id}`.
+- Sinds Sprint 8:
+  - `GET …/finance/revenue`: omzet per evenement.
+  - `GET …/finance/discrepancies?status=&check=`: het register van reconciliatieverschillen.
+  - `POST …/finance/discrepancies/{id}/resolve`: `{resolution: explained|corrected, note (≥ 10), correction_reference (verplicht bij corrected)}`. Er wordt niets geboekt; de actie wordt geauditeerd ([ADR-0009](adr/0009-no-automatic-correction-of-financial-differences.md)).
 
 **Webhooks**: `POST /api/v1/webhooks/payments/{provider}`. `200` = verwerkt, dubbel (`duplicate`) of genegeerd; `400` = ongeldige handtekening; `500` = verwerking mislukt (provider probeert opnieuw).
 

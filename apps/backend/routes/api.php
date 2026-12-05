@@ -212,6 +212,7 @@ Route::prefix('v1')->middleware('throttle:api')->group(function (): void {
             Route::post('events/{event}/wallets/{eventWallet}/refunds', [RefundController::class, 'wallet'])->whereUuid('eventWallet')->name('events.wallets.refunds.store');
             Route::get('events/{event}/refunds', [RefundController::class, 'index'])->name('events.refunds.index');
             Route::get('events/{event}/finance/report', [FinanceController::class, 'report'])->name('events.finance.report');
+            Route::get('events/{event}/finance/revenue', [FinanceController::class, 'revenue'])->name('events.finance.revenue');
 
             // Product catalog (event.catalog.view / event.catalog.manage)
             Route::get('events/{event}/product-categories', [ProductCategoryController::class, 'index'])->name('events.product-categories.index');
@@ -269,9 +270,16 @@ Route::prefix('v1')->middleware('throttle:api')->group(function (): void {
             Route::get('events/{event}/edge/status', [EdgeManagementController::class, 'status'])->name('events.edge.status');
             Route::get('events/{event}/edge/transactions', [EdgeManagementController::class, 'transactions'])->name('events.edge.transactions.index');
             Route::post('events/{event}/edge/transactions/{transaction}/resolve', [EdgeManagementController::class, 'resolve'])->whereUuid('transaction')->name('events.edge.transactions.resolve');
+            Route::get('events/{event}/edge/sync-status', [EdgeManagementController::class, 'syncStatus'])->name('events.edge.sync-status');
+            Route::get('events/{event}/edge/anomalies', [EdgeManagementController::class, 'anomalies'])->name('events.edge.anomalies.index');
+            Route::get('events/{event}/edge/anomalies/{anomaly}', [EdgeManagementController::class, 'anomalyDetail'])->whereUuid('anomaly')->name('events.edge.anomalies.show');
+            Route::post('events/{event}/edge/anomalies/{anomaly}/resolve', [EdgeManagementController::class, 'resolveAnomaly'])->whereUuid('anomaly')->name('events.edge.anomalies.resolve');
             Route::post('events/{event}/edge/allocations/{allocation}/recall', [EdgeManagementController::class, 'recall'])->whereUuid('allocation')->name('events.edge.allocations.recall');
 
             Route::get('finance/reconciliations', [FinanceController::class, 'reconciliations'])->name('finance.reconciliations.index');
+            Route::get('finance/revenue', [FinanceController::class, 'organizationRevenue'])->name('finance.revenue');
+            Route::get('finance/discrepancies', [FinanceController::class, 'discrepancies'])->name('finance.discrepancies.index');
+            Route::post('finance/discrepancies/{discrepancy}/resolve', [FinanceController::class, 'resolveDiscrepancy'])->whereUuid('discrepancy')->name('finance.discrepancies.resolve');
             Route::post('finance/reconciliations', [FinanceController::class, 'reconcile'])->name('finance.reconciliations.store');
             Route::get('finance/reconciliations/{reconciliation}', [FinanceController::class, 'reconciliation'])->whereUuid('reconciliation')->name('finance.reconciliations.show');
         });

@@ -183,9 +183,37 @@ Een sync-ronde van de Local Server verloopt zo: **push → heartbeat → configu
 | `accepted` | Geboekt als verkoop met kanaal `offline`: D 2110.W / C 4000 + 2400 + 2200. Bron `offline_transaction`, idempotency key `offline:<tx>`. | — |
 | `duplicate` | Al bekend, met identieke inhoud. | — |
 | `conflict` | Opgeslagen, maar niet geboekt. De organisator beslist. | `device_revoked`, `allocation_closed`, `allocation_expired`, `currency_mismatch`, `price_mismatch`, `amount_mismatch`, `invalid_qr`, `allocation_exceeded` |
-| `rejected` | Niet opgeslagen: vervalst of ongeldig. | `malformed`, `tx_reused`, `binding_mismatch`, `invalid_server_signature`, `unknown_device`, `terminal_mismatch`, `invalid_device_signature`, `allocation_mismatch`, `server_seq_replayed` |
+| `rejected` | Niet als transactie opgeslagen en nooit geboekt: vervalst of ongeldig. Wel **in quarantaine** (§8.2), het resultaat bevat `quarantine: <uuid>`. | `malformed`, `tx_reused`, `binding_mismatch`, `invalid_server_signature`, `unknown_device`, `terminal_mismatch`, `invalid_device_signature`, `allocation_unknown` (ontbrekende allocatie), `allocation_mismatch`, `server_seq_reused` |
 
-- **Vlaggen voor controle**: `server_chain_gap`, `server_chain_break`, `device_sequence_reused`, `device_sequence_gap`, `device_chain_break`, `clock_skew`, `future_timestamp`.
+- **Vlaggen voor controle**: `server_chain_gap`, `server_chain_break`, `device_sequence_reused`, `device_sequence_gap`, `device_chain_break`, `clock_skew`, `future_timestamp`, `staff_missing`, `staff_not_allowed`. Een opgeslagen transactie met vlaggen krijgt een `review`-regel in het afwijkingenregister.
+
+### 8.1 Gedeeltelijke en herhaalde synchronisatie, herstart (Sprint 8)
+
+- **Elk record commit apart.** Valt de cloud weg midden in een batch, dan is een prefix opgeslagen maar bestaat de batch nog niet. De Local Server krijgt geen antwoord en stuurt dezelfde batch opnieuw: het prefix komt terug als `duplicate`, de rest wordt verwerkt. Zo wordt elk record precies één keer geboekt.
+- **Herstart van de Local Server**: dezelfde records onder een nieuwe batch-uuid geven `duplicate` (idempotent op `tx`).
+- **Laat record**: een record met een `server_seq` onder de kop, waarvan dat nummer nog vrij is, kwam te laat aan (de batch ervoor ging verloren). Het wordt gewoon verwerkt en aan zijn buren gekoppeld (`prev` tegen record `seq-1`, en record `seq+1` moet naar dit record wijzen). De kop verschuift niet. In het resultaat staat `late: true`. Sluit het record beide ketens van het volgende record aan, dan wordt diens `review`-regel met alleen gatvlaggen afgesloten als `gap_filled` (geauditeerd).
+- **Gebruikt nummer**: een ander record met een `server_seq` dat al bezet is, wordt geweigerd met `server_seq_reused`. Dat wijst op een fout of manipulatie op de Local Server en gaat naar quarantaine.
+
+### 8.2 Quarantaine en afwijkingenregister
+
+Tabel `edge_sync_anomalies`, ontdubbeld per Local Server op een vingerafdruk. Hetzelfde record opnieuw verhoogt `occurrences`.
+
+| Soort | Inhoud | Afsluiten (persoon, notitie verplicht, `managePos` + `viewFinance`, geauditeerd) |
+|---|---|---|
+| `quarantine` | Een geweigerd record, **letterlijk bewaard** als bewijs. Daarnaast wat het beweert (tx, bedrag, allocatie, wallet, toestel, seq), alleen ter informatie. | `dismiss`: niet aanrekenen. `reprocess`: het bewaarde record doorloopt opnieuw alle controles (bv. na het herstellen van de oorzaak). Accepted, conflict of al aanwezig wordt `reprocessed`. Opnieuw geweigerd blijft open. |
+| `review` | Een opgeslagen transactie met controlevlaggen. | `acknowledge` |
+
+- Een allocatie met records in quarantaine kan niet afgerekend worden. `release` antwoordt `unsynced_transactions` met `quarantined_count` en `quarantined_amount`. De allocatie loopt dan af op de cijfers van de cloud.
+- Endpoints: `GET …/edge/anomalies?status=&kind=&server=`, `GET …/edge/anomalies/{id}` (met het record) en `POST …/edge/anomalies/{id}/resolve {action, note}`.
+
+### 8.3 Synchronisatiestatus
+
+`GET …/edge/sync-status` geeft per Local Server:
+- de kop in de cloud en de kop die de Local Server meldt in zijn heartbeat (`behind_by`, `local_unsynced`);
+- de ontbrekende `server_seq`-reeksen (`gaps`), met de records in quarantaine die een nummer in die reeks claimen;
+- het aantal transacties en late records, batches, open quarantaine, reviews en conflicten (aantal en bedrag), en de allocaties per status.
+
+De toestand (`state`) is de eerste die geldt: `revoked`, `never_synced`, `behind`, `gaps`, `attention` of `in_sync`.
 - **Prijscontrole in de cloud**: de prijs moet van dat product en die terminal zijn. Ze moest bestaan op het moment van autorisatie (`created_at`) en mag hooguit `max_offline_minutes + 60` minuten vóór de autorisatie afgesloten zijn (de Local Server kan een prijswijziging nog niet gekend hebben).
 
 ## 9. Conflicten, afrekenen en reconciliatie
@@ -193,7 +221,7 @@ Een sync-ronde van de Local Server verloopt zo: **push → heartbeat → configu
 - **Conflicten**: `GET …/edge/transactions?status=conflict`. Afhandelen gebeurt met `POST …/transactions/{tx}/resolve` en `accept` (boeken) of `write_off` (niet ten laste van de wallet: het bedrag keert bij het afrekenen terug naar de bezoeker, de organisator draagt het verlies). Een notitie is verplicht, net als de rechten `managePos` en `viewFinance`.
 - **Afrekenen**: zie §5. Een open conflict blokkeert de vrijgave van die allocatie.
 - **Reconciliatie op de Local Server**: `local_server reconcile` pusht eerst en vergelijkt dan voor elke allocatie verbruik en aantal met `GET /edge/reconciliation`. Ook de kop van de serverketen wordt vergeleken.
-- **Reconciliatie in de cloud**: de financiële reconciliatie (`POST …/finance/reconciliations`) controleert het saldo van 2110 tegen de open allocaties en de geboekte offline verkopen (check `offline_allocations`).
+- **Reconciliatie in de cloud**: de financiële reconciliatie (`POST …/finance/reconciliations`) controleert het saldo van 2110 tegen de open allocaties en de geboekte offline verkopen (check `offline_allocations`). Sinds Sprint 8 rapporteert ze ook alles wat lokaal geautoriseerd maar centraal niet geboekt is (check `offline_sync`): open quarantaine, open conflicten en ontbrekende `server_seq`-reeksen. Elk verschil komt in het register van reconciliatieverschillen ([FINANCIAL-ARCHITECTURE.md](FINANCIAL-ARCHITECTURE.md)). Niets wordt automatisch gecorrigeerd ([ADR-0009](adr/0009-no-automatic-correction-of-financial-differences.md)).
 
 ## 10. Opslag op de Local Server (SQLite)
 
@@ -230,6 +258,7 @@ Een autorisatie is pas zichtbaar voor de POS als ze gecommit is. Zo overleeft ze
 | Laag | Wat | Waar |
 |---|---|---|
 | Cloud | Enrollment, sync, conflicten, afrekenen, terugroepen, onderhoud, tenantgrenzen | `apps/backend/tests/Feature/Edge` |
+| Cloud – synchronisatie en reconciliatie (Sprint 8) | Gedeeltelijke synchronisatie en laat record, herhaalde synchronisatie, verkeerde handtekening, dubbele transactie, ontbrekende allocatie, herstart van cloud (midden in een batch) en Local Server, financiële reconciliatie zonder automatische correctie, tenantgrenzen | `apps/backend/tests/Feature/Edge/SyncReconciliationTest.php` |
 | Gedeelde vectoren | PHP ↔ Dart: zelfde bytes, hashes, totalen en handtekeningen | `docs/test-vectors/offline-v2.json` |
 | Local Server | Autorisatieregels, idempotentie, ketens, limieten, budget | `apps/local-server/test` |
 | POS-app (Flutter) | Integratietests QR-scanning, verkoop, offline transacties en herstel na crash, tegen de echte backend en Local Server (`tool/pos_test_env.dart`) | `apps/pos-app/integration_test` |
