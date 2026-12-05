@@ -39,6 +39,7 @@ final class DemoCommand extends Command
             ['Eventmanager (Zomerklanken)', DemoSeeder::ACCOUNTS['event_manager'], 'Organizer Portal'],
             ['Medewerker (Zomerklanken)', DemoSeeder::ACCOUNTS['staff'], 'Organizer Portal'],
             ['Organisatiebeheerder (Stadsfeesten Noord)', DemoSeeder::ACCOUNTS['other_organization'], 'Organizer Portal'],
+            ['Bezoeker (wallet Zomerklanken Festival)', DemoSeeder::ACCOUNTS['visitor'], 'Visitor App'],
         ]);
 
         return self::SUCCESS;

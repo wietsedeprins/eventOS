@@ -123,8 +123,14 @@ class TenantIsolationTest extends TestCase
             $this->assertContains('auth:sanctum', $middleware, "{$route->uri()} lacks authentication");
         }
 
-        // Tenant-owned route parameters may only appear below the tenant prefix.
+        // Tenant-owned route parameters may only appear below the tenant prefix. Exception: the
+        // public catalogue and event selection of the visitor app, which take the UUID as a plain
+        // string and only ever resolve published events (PublicEventController::findVisible).
+        $publicCatalogue = ['api/v1/public/events/{event}', 'api/v1/visitor/events/{event}/wallet'];
         foreach (Route::getRoutes()->getRoutes() as $route) {
+            if (in_array($route->uri(), $publicCatalogue, true)) {
+                continue;
+            }
             foreach (['{event}', '{member}', '{invitation}', '{eventMember}'] as $parameter) {
                 if (str_contains($route->uri(), $parameter)) {
                     $this->assertStringStartsWith(self::PREFIX, $route->uri());

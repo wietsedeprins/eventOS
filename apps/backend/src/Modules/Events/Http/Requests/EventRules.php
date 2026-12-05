@@ -20,6 +20,7 @@ final class EventRules
             'slug' => ['sometimes', 'nullable', 'string', 'min:3', 'max:60', 'regex:/^[a-z0-9]+(?:-[a-z0-9]+)*$/',
                 Rule::unique('events', 'slug')->where('organization_id', $organizationId)->ignore($ignoreId)],
             'description' => ['sometimes', 'nullable', 'string', 'max:5000'],
+            'visitor_info' => ['sometimes', 'nullable', 'string', 'max:5000'],
             'venue' => ['sometimes', 'nullable', 'string', 'max:255'],
             'address_line' => ['sometimes', 'nullable', 'string', 'max:255'],
             'postal_code' => ['sometimes', 'nullable', 'string', 'max:16'],

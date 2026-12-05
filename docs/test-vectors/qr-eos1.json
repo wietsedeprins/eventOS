@@ -1,0 +1,12 @@
+{
+  "description": "Test vectors for the rotating personal QR code (EOS1). Shared by the backend (tests/Unit/QrCodeTest.php) and the visitor app (test/features/qr/qr_code_generator_test.dart).",
+  "medium_id": "01a242ff-2875-7d81-8608-9645757acc8d",
+  "secret": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+  "step_seconds": 30,
+  "vectors": [
+    { "step": 0, "code": "EOS1:01a242ff-2875-7d81-8608-9645757acc8d:0:_yJs-o0oQpj5mfUa4lSqMA" },
+    { "step": 1, "code": "EOS1:01a242ff-2875-7d81-8608-9645757acc8d:1:9rVZ0kQLSS1fbJgJfUO8-Q" },
+    { "step": 58000000, "code": "EOS1:01a242ff-2875-7d81-8608-9645757acc8d:58000000:3DiK5E-SYnMcL4xICj1E4Q" },
+    { "step": 59000000, "code": "EOS1:01a242ff-2875-7d81-8608-9645757acc8d:59000000:1x0BbB57r2HfhrUWN1rb0A" }
+  ]
+}

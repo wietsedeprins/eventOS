@@ -112,6 +112,20 @@ export const auditActionLabels: Record<string, string> = {
   'platform.settings_updated': 'Platforminstellingen gewijzigd',
   'platform_admin.granted': 'Platformbeheerder toegekend',
   'platform_admin.revoked': 'Platformbeheerder ingetrokken',
+  'visitor.registered': 'Bezoeker geregistreerd',
+  'visitor.login': 'Bezoeker aangemeld',
+  'visitor.login_failed': 'Mislukte aanmelding bezoeker',
+  'visitor.logout': 'Bezoeker afgemeld',
+  'visitor.password_reset_requested': 'Wachtwoordherstel bezoeker aangevraagd',
+  'visitor.password_reset': 'Wachtwoord bezoeker hersteld',
+  'visitor.password_changed': 'Wachtwoord bezoeker gewijzigd',
+  'visitor.profile_updated': 'Profiel bezoeker gewijzigd',
+  'visitor.device_revoked': 'Toestel bezoeker afgemeld',
+  'wallet.created': 'Wallet geopend',
+  'wallet.qr_issued': 'QR-code aangemaakt',
+  'wallet.qr_renewed': 'QR-code vernieuwd',
+  'wallet.qr_blocked': 'QR-code geblokkeerd',
+  'topup.prepared': 'Opwaardering voorbereid',
 }
 
 export function auditLabel(action: string): string {

@@ -21,6 +21,7 @@ use Illuminate\Support\Carbon;
  * @property string $name
  * @property string $slug
  * @property string|null $description
+ * @property string|null $visitor_info
  * @property string|null $venue
  * @property string|null $address_line
  * @property string|null $postal_code
@@ -43,7 +44,7 @@ class Event extends Model
     use BelongsToOrganization, HasFactory, HasPublicUuid, SoftDeletes;
 
     protected $fillable = [
-        'name', 'slug', 'description', 'venue', 'address_line', 'postal_code', 'city', 'country',
+        'name', 'slug', 'description', 'visitor_info', 'venue', 'address_line', 'postal_code', 'city', 'country',
         'latitude', 'longitude', 'starts_at', 'ends_at', 'timezone', 'currency',
     ];
 

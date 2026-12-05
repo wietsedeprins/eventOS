@@ -120,6 +120,8 @@ export interface EventSummary {
   name: string
   slug: string
   description: string | null
+  /** Practical information shown to visitors in the visitor app. */
+  visitor_info: string | null
   venue: string | null
   location: EventLocation
   starts_at: string
@@ -168,7 +170,7 @@ export interface Subscription {
 export interface AuditEntry {
   id: string
   action: string
-  actor: { type: 'user' | 'system'; id: string | null; name?: string | null }
+  actor: { type: 'user' | 'visitor' | 'system'; id: string | null; name?: string | null }
   subject: { type: string; id: string | null } | null
   organization?: { id: string; name: string } | null
   metadata: Record<string, unknown> | null

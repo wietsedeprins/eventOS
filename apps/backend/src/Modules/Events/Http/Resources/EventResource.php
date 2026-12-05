@@ -30,6 +30,7 @@ final class EventResource extends JsonResource
             'name' => $this->name,
             'slug' => $this->slug,
             'description' => $this->description,
+            'visitor_info' => $this->visitor_info,
             'venue' => $this->venue,
             'location' => [
                 'venue' => $this->venue,

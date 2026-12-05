@@ -23,6 +23,7 @@ const timezone = props.event?.timezone ?? props.defaults.timezone
 const form = reactive({
   name: props.event?.name ?? '',
   description: props.event?.description ?? '',
+  visitor_info: props.event?.visitor_info ?? '',
   venue: props.event?.location.venue ?? '',
   address_line: props.event?.location.address_line ?? '',
   postal_code: props.event?.location.postal_code ?? '',
@@ -49,6 +50,7 @@ function submit(): void {
   emit('submit', {
     name: form.name.trim(),
     description: nullable(form.description),
+    visitor_info: nullable(form.visitor_info),
     venue: nullable(form.venue),
     address_line: nullable(form.address_line),
     postal_code: nullable(form.postal_code),
@@ -71,7 +73,8 @@ function submit(): void {
       <UiCard title="Algemeen">
         <div class="grid gap-4">
           <UiInput v-model="form.name" label="Naam" required maxlength="160" :error="fieldError('name')" />
-          <UiTextarea v-model="form.description" label="Omschrijving" hint="Zichtbaar voor je team. Later ook voor bezoekers." :rows="4" :error="fieldError('description')" />
+          <UiTextarea v-model="form.description" label="Omschrijving" hint="Zichtbaar voor je team en voor bezoekers in de app." :rows="4" :error="fieldError('description')" />
+          <UiTextarea v-model="form.visitor_info" label="Bezoekersinformatie" hint="Praktische info in de bezoekersapp: openingsuren, toegang, bekers, EHBO…" :rows="4" :error="fieldError('visitor_info')" />
         </div>
       </UiCard>
 

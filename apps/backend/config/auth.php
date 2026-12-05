@@ -1,6 +1,7 @@
 <?php
 
 use EventOS\Modules\Identity\Models\User;
+use EventOS\Modules\Identity\Models\Visitor;
 
 return [
 
@@ -67,6 +68,11 @@ return [
             'model' => env('AUTH_MODEL', User::class),
         ],
 
+        'visitors' => [
+            'driver' => 'eloquent',
+            'model' => Visitor::class,
+        ],
+
         // 'users' => [
         //     'driver' => 'database',
         //     'table' => 'users',
@@ -96,6 +102,13 @@ return [
         'users' => [
             'provider' => 'users',
             'table' => env('AUTH_PASSWORD_RESET_TOKEN_TABLE', 'password_reset_tokens'),
+            'expire' => 60,
+            'throttle' => 60,
+        ],
+
+        'visitors' => [
+            'provider' => 'visitors',
+            'table' => 'visitor_password_reset_tokens',
             'expire' => 60,
             'throttle' => 60,
         ],

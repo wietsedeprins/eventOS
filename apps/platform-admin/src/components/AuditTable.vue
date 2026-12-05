@@ -16,7 +16,7 @@ const columns = computed<TableColumn[]>(() => [
 ])
 
 function actorName(entry: AuditEntry): string {
-  return entry.actor.name ?? (entry.actor.type === 'system' ? 'Systeem' : 'Onbekend')
+  return entry.actor.name ?? ({ system: 'Systeem', visitor: 'Bezoeker' } as Record<string, string>)[entry.actor.type] ?? 'Onbekend'
 }
 </script>
 
@@ -28,7 +28,7 @@ function actorName(entry: AuditEntry): string {
       <p class="font-mono text-xs text-slate-400">{{ row.action }}</p>
     </template>
     <template #cell-actor="{ row }">
-      <RouterLink v-if="row.actor.id" :to="{ name: 'user', params: { id: row.actor.id } }" class="hover:underline" @click.stop>{{ actorName(row) }}</RouterLink>
+      <RouterLink v-if="row.actor.id && row.actor.type === 'user'" :to="{ name: 'user', params: { id: row.actor.id } }" class="hover:underline" @click.stop>{{ actorName(row) }}</RouterLink>
       <span v-else>{{ actorName(row) }}</span>
     </template>
     <template #cell-organization="{ row }">

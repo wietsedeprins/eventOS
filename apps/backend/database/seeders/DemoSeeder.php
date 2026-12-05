@@ -11,6 +11,10 @@ use EventOS\Modules\Events\Models\EventUser;
 use EventOS\Modules\Identity\Authorization\SystemRoles;
 use EventOS\Modules\Identity\Models\Role;
 use EventOS\Modules\Identity\Models\User;
+use EventOS\Modules\Identity\Models\Visitor;
+use EventOS\Modules\Ledger\Enums\AccountCode;
+use EventOS\Modules\Ledger\JournalEntryDraft;
+use EventOS\Modules\Ledger\LedgerService;
 use EventOS\Modules\Tenancy\Actions\ChangeOrganizationStatus;
 use EventOS\Modules\Tenancy\Actions\CreateOrganization;
 use EventOS\Modules\Tenancy\Actions\InviteMember;
@@ -20,11 +24,13 @@ use EventOS\Modules\Tenancy\Enums\OrganizationStatus;
 use EventOS\Modules\Tenancy\Models\Branding;
 use EventOS\Modules\Tenancy\Models\Membership;
 use EventOS\Modules\Tenancy\Models\Organization;
+use EventOS\Modules\Wallet\Actions\SelectEventWallet;
 use EventOS\Shared\Tenancy\TenantContext;
 use Illuminate\Database\Seeder;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Str;
 
 /**
  * Demo data for local development and demos (never production, see eventos:demo).
@@ -32,6 +38,7 @@ use Illuminate\Support\Facades\Notification;
  *  - "Zomerklanken vzw": the working demo organization with branding, a team and events.
  *  - "Stadsfeesten Noord": a second organization, to show that tenants never see each other.
  *  - A Platform Superadmin.
+ *  - A visitor (visitor app) with a wallet and some ledger transactions on the festival.
  *
  * All accounts share the password in DemoSeeder::PASSWORD.
  */
@@ -48,6 +55,7 @@ class DemoSeeder extends Seeder
         'event_manager' => 'eventmanager@zomerklanken.test',
         'staff' => 'medewerker@zomerklanken.test',
         'other_organization' => 'beheerder@stadsfeesten-noord.test',
+        'visitor' => 'bezoeker@eventos.test',
     ];
 
     public function __construct(
@@ -57,6 +65,8 @@ class DemoSeeder extends Seeder
         private readonly ChangeSubscription $changeSubscription,
         private readonly InviteMember $invite,
         private readonly StoreOrganizationLogo $storeLogo,
+        private readonly SelectEventWallet $selectEvent,
+        private readonly LedgerService $ledger,
     ) {}
 
     public function run(): void
@@ -91,6 +101,7 @@ class DemoSeeder extends Seeder
                 'name' => 'Zomerklanken Festival 2027', 'slug' => 'zomerklanken-festival-2027',
                 'description' => "Driedaags muziekfestival in het Citadelpark met drie podia, foodtrucks en een kinderdorp.\nCashless betalen met polsbandjes.",
                 'venue' => 'Citadelpark', 'address_line' => 'Citadelpark', 'postal_code' => '9000', 'city' => 'Gent', 'country' => 'BE',
+                'visitor_info' => "Deuren open om 14:00. Toegang via de ingang aan de Charles de Kerchovelaan.\nBetalen kan enkel cashless: laad je wallet op in de app of aan de oplaadpunten.\nHerbruikbare bekers: € 1 waarborg, terug aan elke bar.\nEHBO-post naast podium 2.",
                 'latitude' => 51.038_430, 'longitude' => 3.722_440,
                 'starts_at' => $this->date('2027-07-09 14:00'), 'ends_at' => $this->date('2027-07-11 23:59'),
             ], EventStatus::Published, $admin);
@@ -112,6 +123,8 @@ class DemoSeeder extends Seeder
             $this->assign($festival, $staff, SystemRoles::EVENT_STAFF);
             $this->assign($festival, $bar, SystemRoles::EVENT_STAFF);
         });
+
+        $this->visitorWallet($org);
 
         $this->changeSubscription->handle($org, Plan::query()->where('key', 'pro')->sole(), SubscriptionStatus::Active);
 
@@ -138,6 +151,39 @@ class DemoSeeder extends Seeder
         // --- A pending (not yet activated) organization, for the Platform Admin -------
         $pendingOwner = $this->user('Eva De Smet', 'info@jeugdhuis-demo.test');
         $this->createOrganization->handle(['name' => 'Jeugdhuis De Kelder', 'slug' => 'jeugdhuis-de-kelder', 'country' => 'BE'], $pendingOwner, $pendingOwner);
+    }
+
+    /**
+     * Demo visitor with a wallet on the festival: top-up € 50, purchase € 9 (incl. € 1 cup
+     * deposit), € 10 reserved for offline payments, cup returned (+ € 1).
+     * Result: € 32 available, € 10 reserved. Booked through the ledger like real transactions.
+     */
+    private function visitorWallet(Organization $org): void
+    {
+        $visitor = Visitor::query()->firstOrCreate(['email' => self::ACCOUNTS['visitor']], [
+            'name' => 'Noor Vermeulen', 'password' => self::PASSWORD, 'locale' => 'nl',
+        ]);
+        $visitor->forceFill(['email_verified_at' => now()])->save();
+
+        $festival = Event::acrossTenants()->where('organization_id', $org->id)->where('slug', 'zomerklanken-festival-2027')->sole();
+        $wallet = ($this->selectEvent)($visitor, $festival)['wallet'];
+        $this->tenant->clear();
+
+        $this->tenant->runAs($org, function () use ($festival, $wallet): void {
+            $entry = fn (string $type, string $description, string $at) => new JournalEntryDraft(
+                $festival, $type, 'demo', (string) Str::uuid7(), $description, $this->date($at),
+            );
+
+            $this->ledger->post($entry('topup', 'Online opwaardering', '2027-07-09 13:12')
+                ->debit(AccountCode::PspClearing, 5000)->credit(AccountCode::WalletCredit, 5000, $wallet));
+            $this->ledger->post($entry('sale', 'Bar 1 – 2× pils, 1× frisdrank', '2027-07-09 15:40')
+                ->debit(AccountCode::WalletCredit, 900, $wallet)
+                ->credit(AccountCode::Revenue, 661)->credit(AccountCode::VatPayable, 139)->credit(AccountCode::DepositLiability, 100));
+            $this->ledger->post($entry('offline_reservation', 'Gereserveerd voor offline betalen', '2027-07-09 16:05')
+                ->debit(AccountCode::WalletCredit, 1000, $wallet)->credit(AccountCode::OfflineReserved, 1000, $wallet));
+            $this->ledger->post($entry('deposit_return', 'Beker teruggebracht', '2027-07-09 18:20')
+                ->debit(AccountCode::DepositLiability, 100)->credit(AccountCode::WalletCredit, 100, $wallet));
+        });
     }
 
     private function user(string $name, string $email): User

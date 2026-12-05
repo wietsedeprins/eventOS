@@ -18,6 +18,8 @@ use EventOS\Modules\Tenancy\Models\Organization;
 use EventOS\Modules\Tenancy\Policies\InvitationPolicy;
 use EventOS\Modules\Tenancy\Policies\MembershipPolicy;
 use EventOS\Modules\Tenancy\Policies\OrganizationPolicy;
+use EventOS\Modules\Wallet\Console\SigningKeyCommand;
+use EventOS\Modules\Wallet\WalletBinding;
 use EventOS\Shared\Tenancy\TenantContext;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Database\Eloquent\Model;
@@ -32,7 +34,7 @@ use Illuminate\Validation\Rules\Password;
 /** Wires all EventOS modules into the Laravel application. */
 final class EventOSServiceProvider extends ServiceProvider
 {
-    private const MODULES = ['Audit', 'Identity', 'Tenancy', 'Events', 'Billing', 'Platform'];
+    private const MODULES = ['Audit', 'Identity', 'Tenancy', 'Events', 'Billing', 'Platform', 'Ledger', 'Wallet'];
 
     private const UUID_PATTERN = '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}';
 
@@ -50,7 +52,7 @@ final class EventOSServiceProvider extends ServiceProvider
         }
 
         if ($this->app->runningInConsole()) {
-            $this->commands([SyncRolesCommand::class, GrantPlatformAdminCommand::class, DemoCommand::class]);
+            $this->commands([SyncRolesCommand::class, GrantPlatformAdminCommand::class, DemoCommand::class, SigningKeyCommand::class]);
         }
 
         Model::shouldBeStrict(! $this->app->isProduction());
@@ -66,9 +68,10 @@ final class EventOSServiceProvider extends ServiceProvider
 
         EventDispatcher::listen(OrganizationCreated::class, StartDefaultSubscription::class);
 
-        foreach (['organization', 'member', 'invitation', 'event', 'eventMember', 'user'] as $parameter) {
+        foreach (['organization', 'member', 'invitation', 'event', 'eventMember', 'user', 'wallet', 'device'] as $parameter) {
             Route::pattern($parameter, self::UUID_PATTERN);
         }
+        Route::bind('wallet', fn (string $value) => WalletBinding::resolve($value));
         Route::pattern('plan', '[a-z0-9_]{1,64}');
 
         $this->configureRateLimiting();
@@ -76,7 +79,12 @@ final class EventOSServiceProvider extends ServiceProvider
 
     private function configureRateLimiting(): void
     {
-        RateLimiter::for('api', fn (Request $request) => Limit::perMinute(240)->by($request->user()?->id ?: $request->ip()));
+        // Keyed by principal type + id: a visitor and a user can share a numeric id.
+        $principal = fn (Request $request): string => $request->user() !== null
+            ? class_basename($request->user()).':'.$request->user()->getAuthIdentifier()
+            : 'ip:'.$request->ip();
+
+        RateLimiter::for('api', fn (Request $request) => Limit::perMinute(240)->by($principal($request)));
 
         RateLimiter::for('login', fn (Request $request) => [
             Limit::perMinute(5)->by('login:'.mb_strtolower((string) $request->input('email')).'|'.$request->ip()),
@@ -90,6 +98,8 @@ final class EventOSServiceProvider extends ServiceProvider
 
         RateLimiter::for('register', fn (Request $request) => Limit::perHour(20)->by('register:'.$request->ip()));
         RateLimiter::for('invitations', fn (Request $request) => Limit::perMinute(20)->by('invitations:'.$request->ip()));
+        RateLimiter::for('visitor-refresh', fn (Request $request) => Limit::perMinute(30)->by('visitor-refresh:'.$request->ip()));
+        RateLimiter::for('visitor-wallet-write', fn (Request $request) => Limit::perMinute(20)->by('wallet-write:'.$principal($request)));
         RateLimiter::for('create-organization', fn (Request $request) => Limit::perHour(10)->by('org:'.$request->user()?->id));
     }
 }
