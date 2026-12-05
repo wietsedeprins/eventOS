@@ -13,7 +13,7 @@ test('an organization admin changes the brand colors and the portal follows', as
 
   try {
     await primary.fill('#0F766E')
-    await page.getByRole('button', { name: 'Branding opslaan' }).click()
+    await page.getByRole('button', { name: 'Branding opslaan' }).first().click()
     await expect(page.getByText('Branding opgeslagen.')).toBeVisible()
     await expect.poll(brand).toBe('#0F766E')
 
@@ -23,7 +23,7 @@ test('an organization admin changes the brand colors and the portal follows', as
     await expect.poll(brand).toBe('#0F766E')
   } finally {
     await page.getByLabel(field('Primaire kleur')).fill(original)
-    await page.getByRole('button', { name: 'Branding opslaan' }).click()
+    await page.getByRole('button', { name: 'Branding opslaan' }).first().click()
     await expect(page.getByText('Branding opgeslagen.').first()).toBeVisible()
   }
 })
@@ -32,7 +32,7 @@ test('invalid colors are refused', async ({ page }) => {
   const org = await openPortal(page)
   await page.goto(`/o/${org}/branding`)
   await page.getByLabel(field('Primaire kleur')).fill('rood')
-  await page.getByRole('button', { name: 'Branding opslaan' }).click()
+  await page.getByRole('button', { name: 'Branding opslaan' }).first().click()
   await expect(page.getByRole('alert').first()).toBeVisible()
 })
 

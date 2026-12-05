@@ -8,6 +8,8 @@
 
 > **Sprint 3:** de **visitor-grens** is gebouwd. Bezoekers zijn globaal (`visitors`); een wallet hoort altijd bij één organisatie en één event (`wallets`, samengestelde FK's). Een bezoeker ziet zijn wallets bij meerdere organisaties; `{wallet}` wordt alleen opgezocht onder de eigen wallets en zet dan de tenant-context op de organisatie van die wallet. Een organisator ziet een bezoeker pas na diens keuze voor een van zijn events (`visitor_tenant_consents`). De publieke catalogus (`/public/events`) is bewust cross-tenant, maar toont alleen publieke velden van gepubliceerde events van actieve organisaties. White-label niveau 1 in de app: na het kiezen van een event neemt de app de kleuren en het logo van de organisator over. Ledger-tabellen en wallettabellen vallen onder dezelfde samengestelde-FK-regels; het ledger heeft een hash-keten per organisatie.
 
+> **Sprint 10:** white-label en eigen apps zijn gebouwd: [`WHITE-LABEL.md`](WHITE-LABEL.md) en [`BRANDED-APPS.md`](BRANDED-APPS.md). Eigen domeinen (`organization_domains`) worden met een DNS-TXT-record geverifieerd; alleen wie het record bewijst krijgt de hostname. Een verzoek op een klantdomein is vastgezet op die organisatie (andere organisaties en het Platform Admin geven 404). Eigen apps komen uit één codebase met een build-manifest per merk (`apps/visitor-app/brands/`), niet uit flavors in de repository; de vergrendeling op een organisatie wordt door de server afgedwongen. Het pakket bepaalt welke modules een klant beheert ([`SAAS.md`](SAAS.md)). Domeinen, apps, releases, uitzonderingen en gebruik vallen onder `TenantIsolationTest`.
+
 ## 1. Tenant-hiërarchie
 
 ```mermaid
@@ -83,9 +85,9 @@ Bezoekers (`visitors`) hebben een globale identiteit; **wallets zijn altijd tena
 
 | Onderdeel | Mogelijkheden | Implementatie |
 |---|---|---|
-| Organizer Portal | Eigen domein (`portal.merk.example`), logo, kleuren | `tenant_domains` + TLS via Let's Encrypt (HTTP-01/ACME) na DNS-verificatie; Vue leest branding via `/public/app-config?host=` en zet CSS-variabelen (Tailwind-theme op CSS-variabelen) |
+| Organizer Portal | Eigen domein (`portal.merk.example`), logo, kleuren, lettertypes | `organization_domains` + on-demand TLS (Caddy, `GET /public/tls-allowed`) na DNS-TXT-verificatie; Vue leest branding via `/public/app-config` en zet CSS-variabelen |
 | Visitor web (opwaardeerpagina) | Eigen domein, branding, teksten | Idem |
-| Visitor App | **Niveau 1:** generieke EventOS-app met tenant-branding na selectie van event. **Niveau 2:** eigen app in stores onder naam van de tenant (Flutter flavors, eigen bundle-ID, eigen store-account van de tenant of EventOS) | Build-configuratie per flavor in `apps/visitor-app/flavors/`, gegenereerd uit tenant-config in CI |
+| Visitor App | **Niveau 1:** generieke EventOS-app met tenant-branding na selectie van event. **Niveau 2:** eigen app in stores onder naam van de tenant (Flutter flavors, eigen bundle-ID, eigen store-account van de tenant of EventOS) | Build-manifest per merk in `apps/visitor-app/brands/`, toegepast met `tools/apply_brand.dart` in CI (zie `BRANDED-APPS.md`) |
 | POS App | Logo/kleuren op bon en scherm | Via config-snapshot |
 | E-mail / push / SMS | Afzendernaam, afzenderdomein (SPF/DKIM-verificatie), templates per taal | `notification_templates` met tenant-override; DKIM-records verificatie |
 | Bonnen en facturen | Logo, juridische gegevens van tenant | Templates |

@@ -59,6 +59,9 @@ Zie [e2e/README.md](e2e/README.md) voor de end-to-end tests.
 | [OFFLINE-PROTOCOL.md](docs/OFFLINE-PROTOCOL.md) · [simulatierapport](docs/simulations/offline-simulation-report.md) | Offline betalingsprotocol v2: Local Server, allocaties, synchronisatie, reconciliatie (Sprint 6) |
 | [FINANCIAL-ARCHITECTURE.md](docs/FINANCIAL-ARCHITECTURE.md) | Immutable ledger en geldstromen |
 | [EVENT-EXPERIENCE.md](docs/EVENT-EXPERIENCE.md) | Programma, artiesten, favorieten, FAQ, info, nieuws, pushmeldingen, offline bundel, meertaligheid (Sprint 9) |
+| [SAAS.md](docs/SAAS.md) | Pakketten, modules, limieten, klantstatus, gebruik, facturatievoorbereiding (Sprint 10) |
+| [WHITE-LABEL.md](docs/WHITE-LABEL.md) | Branding per organisatie en evenement, typografie, welkomstscherm, eigen domeinen, e-mailbranding (Sprint 10) |
+| [BRANDED-APPS.md](docs/BRANDED-APPS.md) | Centrale app en eigen apps uit één codebase, build-manifest, releaseproces (Sprint 10) |
 | [POS.md](docs/POS.md) · [openapi/eventos-pos.yaml](docs/openapi/eventos-pos.yaml) | Productcatalogus, verkooppunten, terminals en verkoop (Sprint 5), OpenAPI 3.1 |
 | [MULTI-TENANCY.md](docs/MULTI-TENANCY.md) | Tenant-isolatie en white-label |
 | [DEPLOYMENT.md](docs/DEPLOYMENT.md) | Omgevingen, infrastructuur, CI/CD |
