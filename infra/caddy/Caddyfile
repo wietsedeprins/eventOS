@@ -1,4 +1,4 @@
-# EventOS edge (production and staging) – docs/OPERATIONS.md §2.
+# EventOS edge (production and staging) – docs/OPERATIONS.md §1.
 #
 # TLS: automatic (ACME) for the platform hosts; on-demand for verified customer domains only.
 # Caddy asks the backend before every new certificate; without EVENTOS_TLS_ASK_TOKEN the backend

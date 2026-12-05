@@ -310,6 +310,64 @@ void main() {
     });
   });
 
+  group('privacy (GDPR)', () {
+    test('the export returns everything the server holds', () async {
+      await tokens.save(AuthTokens.fromJson(authJson()));
+      api.reply('GET', '/visitor/me/export', 200, {
+        'format': 'eventos-visitor-export/1',
+        'profile': {'email': 'bezoeker@eventos.test'},
+        'wallets': [],
+      });
+
+      final export = await repo.exportData();
+
+      expect(export['format'], 'eventos-visitor-export/1');
+      expect(
+        api.called('GET', '/visitor/me/export').single.headers['Authorization'],
+        'Bearer access-1',
+      );
+    });
+
+    test(
+      'erasure is refused while money is owed and keeps the session',
+      () async {
+        await tokens.save(AuthTokens.fromJson(authJson()));
+        api.reply('DELETE', '/visitor/me', 409, {
+          'title': 'Je hebt nog saldo.',
+          'code': 'wallet_balance_remaining',
+          'status': 409,
+        });
+
+        await expectLater(
+          repo.deleteAccount('geheim'),
+          throwsA(
+            isA<ApiException>().having(
+              (e) => e.code,
+              'code',
+              'wallet_balance_remaining',
+            ),
+          ),
+        );
+        expect(await tokens.read(), isNotNull);
+      },
+    );
+
+    test(
+      'a successful erasure sends the password and clears the tokens',
+      () async {
+        await tokens.save(AuthTokens.fromJson(authJson()));
+        api.reply('DELETE', '/visitor/me', 204);
+
+        await repo.deleteAccount('geheim');
+
+        expect(api.called('DELETE', '/visitor/me').single.data, {
+          'password': 'geheim',
+        });
+        expect(await tokens.read(), isNull);
+      },
+    );
+  });
+
   group('router guard', () {
     test('signed-out visitors can browse events and auth pages only', () {
       expect(

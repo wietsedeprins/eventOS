@@ -5,7 +5,7 @@
 #   docker compose -f infra/compose/docker-compose.prod.yml --env-file infra/compose/.env run --rm migrate
 #   docker compose -f infra/compose/docker-compose.prod.yml --env-file infra/compose/.env up -d
 #
-# A deployment to production is never automatic: see docs/DEPLOYMENT-MANUAL.md and docs/GO-LIVE.md.
+# A deployment to production is never automatic: see docs/manuals/DEPLOYMENT.md and docs/GO-LIVE.md.
 name: ${EVENTOS_STACK:-eventos-prod}
 
 x-backend: &backend
@@ -91,7 +91,7 @@ services:
 
   mariadb:
     image: mariadb:11.4
-    command: ["--log-bin=binlog", "--binlog-format=ROW", "--expire-logs-days=8", "--innodb-buffer-pool-size=${MARIADB_BUFFER_POOL:-2G}", "--max-connections=300"]
+    command: ["--log-bin=binlog", "--binlog-format=ROW", "--expire-logs-days=8", "--innodb-buffer-pool-size=${MARIADB_BUFFER_POOL:-2G}", "--max-connections=300", "--slow-query-log=1", "--long-query-time=1", "--slow-query-log-file=/var/lib/mysql/slow.log"]
     environment:
       MARIADB_DATABASE: ${DB_DATABASE:-eventos}
       MARIADB_USER: ${DB_USERNAME:-eventos}

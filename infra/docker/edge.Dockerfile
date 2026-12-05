@@ -1,4 +1,4 @@
-# EventOS edge – Caddy with the built Organizer Portal and Platform Admin (docs/OPERATIONS.md §2).
+# EventOS edge – Caddy with the built Organizer Portal and Platform Admin (docs/OPERATIONS.md §1).
 # Build from the repository root:  docker build -f infra/docker/edge.Dockerfile -t eventos-edge .
 
 FROM node:22-alpine AS spa

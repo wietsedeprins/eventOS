@@ -91,7 +91,7 @@ final class FinanceMaintenanceCommand extends Command
                     $discrepancies += $run->discrepancy_count;
                     if ($run->discrepancy_count > 0) {
                         $this->warn("Reconciliation {$run->uuid}: {$run->discrepancy_count} discrepancies.");
-                        // Alerting reads critical log lines (docs/OPERATIONS.md §4). Ids and counts only.
+                        // Alerting reads critical log lines (docs/OPERATIONS.md §3.3). Ids and counts only.
                         Log::critical('finance.reconciliation_discrepancies', ['reconciliation' => $run->uuid, 'organization' => $organization->uuid, 'count' => $run->discrepancy_count]);
                     }
                 }
