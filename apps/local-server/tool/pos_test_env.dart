@@ -15,6 +15,7 @@
 //   POST /lan/{mode}        up · down · dropResponses   (POS ⇄ Local Server)
 //   POST /internet/{mode}   up · down · dropResponses   (Local Server ⇄ cloud)
 //   POST /sync              wait until the Local Server has synced everything
+//   GET  /log               the Local Server's output so far (text, for CI diagnostics)
 //   POST /shutdown
 import 'dart:async';
 import 'dart:convert';
@@ -66,6 +67,8 @@ Future<void> main(List<String> argv) async {
     '--hostname', '127.0.0.1', '--hostname', '10.0.2.2', '--hostname', 'localhost',
   ]);
   await ls.start();
+  // The Local Server's own output stays in ls.log; say so when it dies (GET /log has the log).
+  unawaited(ls.process!.exitCode.then((code) => stdout.writeln('• Local Server exited with code $code — its log:\n${ls.log}')));
   await waitFor('allocations', () => ls.activeAllocations == visitors.length);
   final lan = Link('LAN (POS ⇄ Local Server)', lsPort, requestChunk: 2, bind: InternetAddress.anyIPv4);
   await lan.start();
@@ -119,6 +122,11 @@ Future<void> main(List<String> argv) async {
         case 'POST sync':
           await waitFor('sync', () => ls.pending == 0, timeout: const Duration(seconds: 60));
           body = {'pending': 0};
+        case 'GET log':
+          res.headers.contentType = ContentType.text;
+          res.write(ls.log);
+          await res.close();
+          return;
         case 'POST shutdown':
           body = {'ok': true};
           Timer(const Duration(milliseconds: 100), shutdown);

@@ -211,6 +211,9 @@ jobs:
           echo "::group::POS test environment log"
           cat "$RUNNER_TEMP/pos-env.log" || true
           echo "::endgroup::"
+          echo "::group::Local Server log"
+          curl -sS --max-time 10 http://127.0.0.1:8790/log || true
+          echo "::endgroup::"
           mkdir -p "$RUNNER_TEMP/ios-it"
           xcrun simctl spawn "$SIMULATOR" log show --last 30m --style compact > "$RUNNER_TEMP/ios-it/simulator.log" 2>&1 || true
           echo "::group::Simulator log, last 10 minutes, app process (full log in the artifact)"
