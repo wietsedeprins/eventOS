@@ -73,7 +73,7 @@ Zie [e2e/README.md](e2e/README.md) voor de end-to-end tests.
 | [FINANCIAL-CONTROLS.md](docs/FINANCIAL-CONTROLS.md) | Betaal- en refundcontroles, reconciliatie, verschillenregister, offline reconciliatie, rapportering (Sprint 11) |
 | [PERFORMANCE.md](docs/PERFORMANCE.md) | Loadtests, capaciteit, indexen, queue, offline sync (Sprint 11) |
 | [GDPR.md](docs/GDPR.md) · [legal/](docs/legal/) | Verwerkingsregister, bewaartermijnen, rechten van betrokkenen, subverwerkers, toegangsregister; ontwerp-privacyverklaring en verwerkersovereenkomst (Sprint 11) |
-| [manuals/](docs/manuals/) | Handleidingen: [installatie](docs/manuals/INSTALLATION.md), [beheerder](docs/manuals/ADMINISTRATOR.md), [organisator](docs/manuals/ORGANIZER.md), [kassa](docs/manuals/POS.md), [Local Server](docs/manuals/LOCAL-SERVER.md), [deployment](docs/manuals/DEPLOYMENT.md) |
+| [manuals/](docs/manuals/) | Handleidingen: [installatie](docs/manuals/INSTALLATION.md), [demo](docs/manuals/DEMO.md), [beheerder](docs/manuals/ADMINISTRATOR.md), [organisator](docs/manuals/ORGANIZER.md), [kassa](docs/manuals/POS.md), [Local Server](docs/manuals/LOCAL-SERVER.md), [deployment](docs/manuals/DEPLOYMENT.md) |
 | [MULTI-TENANCY.md](docs/MULTI-TENANCY.md) | Tenant-isolatie en white-label |
 | [DEPLOYMENT.md](docs/DEPLOYMENT.md) | Omgevingen, infrastructuur, CI/CD |
 | [MODULE-DEPENDENCIES.md](docs/MODULE-DEPENDENCIES.md) | Afhankelijkhedendiagram |

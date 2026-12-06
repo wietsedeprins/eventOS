@@ -1,6 +1,6 @@
 # Installatiehandleiding
 
-Voor ontwikkelaars en testers die EventOS lokaal of in een testomgeving willen draaien. Staging en productie installeer je met de [handleiding deployment](DEPLOYMENT.md).
+Voor ontwikkelaars en testers die EventOS lokaal of in een testomgeving willen draaien. Staging en productie installeer je met de [handleiding deployment](DEPLOYMENT.md). Wil je EventOS vooral tonen? Volg dan de [demohandleiding](DEMO.md): stap voor stap, met demodata en een draaiboek.
 
 ## 1. Vereisten
 
