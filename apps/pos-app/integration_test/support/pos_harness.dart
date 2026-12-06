@@ -10,6 +10,7 @@ import 'package:eventos_pos/core/pos_controller.dart';
 import 'package:eventos_pos/core/qr_scanner.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:integration_test/integration_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -19,6 +20,17 @@ String get testHost {
   const fromEnv = String.fromEnvironment('POS_TEST_HOST');
   if (fromEnv.isNotEmpty) return fromEnv;
   return Platform.isAndroid ? '10.0.2.2' : '127.0.0.1';
+}
+
+/// Upper bound for one integration test. IntegrationTestWidgetsFlutterBinding has no default
+/// timeout, so a test stuck on an await would otherwise hang until CI cancels the job. The
+/// slowest test takes well under a minute; the slowest test env call (POST /sync) gives up
+/// after 60 seconds.
+const Duration posTestTimeout = Duration(minutes: 3);
+
+/// Every test file starts with this instead of IntegrationTestWidgetsFlutterBinding.ensureInitialized().
+void ensurePosTestBinding() {
+  IntegrationTestWidgetsFlutterBinding.ensureInitialized().defaultTestTimeout = const Timeout(posTestTimeout);
 }
 
 /// The control API of apps/local-server/tool/pos_test_env.dart.
@@ -33,12 +45,13 @@ class TestEnv {
 
   static Future<TestEnv> connect() async => TestEnv._(await _call('GET', 'env?host=$testHost') as Map<String, dynamic>);
 
+  /// Fails instead of waiting forever when the test env is gone or stuck.
   static Future<Object?> _call(String method, String path) async {
-    final client = HttpClient();
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 10);
     try {
       final req = await client.openUrl(method, control.resolve(path));
-      final res = await req.close();
-      final body = await res.transform(utf8.decoder).join();
+      final res = await req.close().timeout(const Duration(seconds: 90));
+      final body = await res.transform(utf8.decoder).join().timeout(const Duration(seconds: 30));
       if (res.statusCode != 200) throw StateError('test env $method $path → ${res.statusCode} $body');
       return jsonDecode(body);
     } finally {

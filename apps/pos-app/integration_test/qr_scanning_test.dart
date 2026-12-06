@@ -6,7 +6,6 @@ import 'dart:ui' as ui;
 
 import 'package:eventos_pos/core/feedback.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:qr_flutter/qr_flutter.dart';
@@ -14,7 +13,7 @@ import 'package:qr_flutter/qr_flutter.dart';
 import 'support/pos_harness.dart';
 
 void main() {
-  IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+  ensurePosTestBinding();
 
   late TestEnv env;
   final pos = PosHarness();

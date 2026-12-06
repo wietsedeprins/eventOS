@@ -67,7 +67,8 @@ class Link {
             client.add(data);
           }
         }, onDone: () => client.destroy(), onError: (_) => client.destroy());
-      } catch (_) {
+      } catch (e) {
+        stdout.writeln('    ⇄ $name: cannot reach port $targetPort: $e');
         client.destroy();
       }
     });
