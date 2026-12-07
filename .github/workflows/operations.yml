@@ -19,7 +19,7 @@ jobs:
   images:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: docker build -f infra/docker/backend.Dockerfile -t eventos-backend:ci .
       - run: docker build -f infra/docker/edge.Dockerfile -t eventos-edge:ci .
       - name: Compose files are valid (production and staging overlay)
@@ -67,7 +67,7 @@ jobs:
       BACKUP_DIR: /tmp/backups
       BACKUP_FILES: '0'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: shivammathur/setup-php@v2
         with:
           php-version: '8.4'
