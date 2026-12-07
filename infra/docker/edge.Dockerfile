@@ -1,7 +1,7 @@
 # EventOS edge – Caddy with the built Organizer Portal and Platform Admin (docs/OPERATIONS.md §1).
 # Build from the repository root:  docker build -f infra/docker/edge.Dockerfile -t eventos-edge .
 
-FROM node:22-alpine AS spa
+FROM node:25-alpine AS spa
 WORKDIR /src
 RUN corepack enable
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json ./
