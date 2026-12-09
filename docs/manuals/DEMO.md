@@ -336,8 +336,18 @@ De simulatie start het echte geheel: de Laravel-backend, een Local Server als ap
 **Dart installeren** (op macOS; Dart zit ook in Flutter, zie §7):
 
 ```bash
-brew tap dart-lang/dart && brew install dart
+brew tap dart-lang/dart
 ```
+
+```bash
+brew trust --formula dart-lang/dart/dart
+```
+
+```bash
+brew install dart
+```
+
+`dart-lang/dart` is de officiële tap van het Dart-team. Nieuwere versies van Homebrew vragen om een externe tap uitdrukkelijk te vertrouwen ("Refusing to load formula … from untrusted tap"); `brew trust --formula` vertrouwt alleen deze ene formule. Heb je Flutter al geïnstalleerd (§7), dan zit Dart er al bij en kan je deze stap overslaan.
 
 **Een aparte databank.** De simulatie **wist** haar databank bij elke start. Gebruik dus nooit `eventos`:
 
