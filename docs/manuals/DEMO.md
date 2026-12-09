@@ -388,13 +388,21 @@ sudo xcode-select --switch /Applications/Xcode.app/Contents/Developer && sudo xc
 xcodebuild -downloadPlatform iOS
 ```
 
-Het tweede commando downloadt de iOS-simulator (enkele GB). CocoaPods is niet nodig: het project gebruikt Swift Package Manager. Controleer met `flutter doctor` dat bij Xcode een groen vinkje staat.
+Het tweede commando downloadt de iOS-simulator (enkele GB). Installeer ook CocoaPods: het project gebruikt Swift Package Manager, maar een plug-in kan nog terugvallen op CocoaPods.
+
+```bash
+brew install cocoapods
+```
+
+Controleer met `flutter doctor` dat Xcode gevonden wordt. Meldingen over de Android toolchain mag je negeren als je alleen iOS gebruikt. Een waarschuwing dat `dart` niet uit de Flutter-installatie komt, is onschuldig (je installeerde Dart apart in §6); `brew uninstall dart` haalt ze weg, de Dart van Flutter volstaat ook voor §6.
 
 **iOS-simulator** (de simulator bereikt je Mac als `localhost`). Start eerst de simulator en wacht tot je een iPhone-scherm ziet:
 
 ```bash
-open -a Simulator
+open "$(xcode-select -p)/Applications/Simulator.app"
 ```
+
+`flutter devices` moet nu een iPhone-simulator tonen. Is `xcrun simctl list devices available` leeg, dan is het iOS-platform nog niet gedownload (zie hierboven).
 
 ```bash
 cd ~/eventOS/apps/visitor-app && flutter pub get && flutter run --dart-define=API_BASE_URL=http://localhost:8000/api/v1
@@ -492,7 +500,7 @@ De Local Server weigert te starten op een publiek IP-adres, en alleen toestellen
 | `Demo data is already loaded` | De demodata staat er al. Opnieuw beginnen: §3 |
 | De sandbox-betaling blijft op `pending` | De betaalpagina is niet afgerond. Open de `checkout`-URL opnieuw en klik **Betalen** |
 | macOS: "Operation not permitted" bij clonen | Clone in je thuismap zonder `sudo` (§1) |
-| `flutter run`: "No supported devices connected" (alleen macOS en Chrome) | Er draait geen simulator of emulator. Start de iOS-simulator met `open -a Simulator` (§7) of een Android-emulator, en controleer met `flutter devices`. Voer **niet** `flutter create .` uit |
+| `flutter run`: "No supported devices connected" (alleen macOS en Chrome) | Er draait geen simulator of emulator. Start de iOS-simulator met `open "$(xcode-select -p)/Applications/Simulator.app"` (§7) of een Android-emulator, en controleer met `flutter devices`. Voer **niet** `flutter create .` uit |
 | Bezoekersapp op Android: geen verbinding | Gebruik `10.0.2.2` in plaats van `localhost` (§7) |
 | Kassa-app: "Geen verbinding met de Local Server" | Zitten tablet en computer op hetzelfde wifi? Laat `--hostname` (stap 3) en het adres in de app hetzelfde `<IP>` gebruiken. De macOS-firewall moet poort 8443 en 8000 doorlaten |
 | De Local Server krijgt geen budget (`allocations` blijft leeg) | Heeft de bezoeker een actieve QR-code (§8, stap 4)? Heeft de wallet beschikbaar saldo? |
