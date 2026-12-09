@@ -408,6 +408,26 @@ open "$(xcode-select -p)/Applications/Simulator.app"
 cd ~/eventOS/apps/visitor-app && flutter pub get && flutter run --dart-define=API_BASE_URL=http://localhost:8000/api/v1
 ```
 
+**Op je eigen iPhone** (een goed alternatief, ook als de Simulator-app op je Mac ontbreekt):
+
+1. Sluit de iPhone met een kabel aan en zet op de iPhone **Instellingen → Privacy en beveiliging → Ontwikkelaarsmodus** aan. Mac en iPhone zitten op hetzelfde wifi-netwerk.
+2. Zoek het IP-adres van je Mac met `ipconfig getifaddr en0` (hieronder `<IP>`).
+3. Start de API zo dat de iPhone ze bereikt, in plaats van venster 1 (alleen op een vertrouwd netwerk):
+
+   ```bash
+   cd ~/eventOS/apps/backend && php artisan serve --host 0.0.0.0 --port 8000
+   ```
+
+4. Start de app:
+
+   ```bash
+   cd ~/eventOS/apps/visitor-app && flutter run --dart-define=API_BASE_URL=http://<IP>:8000/api/v1
+   ```
+
+5. Vraagt Xcode bij de eerste keer om ondertekening, open dan `apps/visitor-app/ios/Runner.xcworkspace` in Xcode. Kies onder **Signing & Capabilities** je eigen Apple ID als **Team** en start opnieuw. Vertrouw de ontwikkelaar daarna op de iPhone via **Instellingen → Algemeen → VPN en apparaatbeheer**.
+
+De sandbox-betaalpagina opent dan ook op `http://<IP>:8000`, dus dat werkt vanzelf.
+
 **Android-emulator** (de emulator bereikt je computer als `10.0.2.2`):
 
 ```bash
@@ -500,6 +520,7 @@ De Local Server weigert te starten op een publiek IP-adres, en alleen toestellen
 | `Demo data is already loaded` | De demodata staat er al. Opnieuw beginnen: §3 |
 | De sandbox-betaling blijft op `pending` | De betaalpagina is niet afgerond. Open de `checkout`-URL opnieuw en klik **Betalen** |
 | macOS: "Operation not permitted" bij clonen | Clone in je thuismap zonder `sudo` (§1) |
+| De Simulator-app ontbreekt (`open` vindt ze niet), maar `flutter run` draait wel op een toestel zonder venster | Gebruik je eigen iPhone (§7, *Op je eigen iPhone*), of herinstalleer Xcode. Start nooit zonder `--dart-define=API_BASE_URL=…`: de standaard is het adres van de Android-emulator |
 | `flutter run`: "No supported devices connected" (alleen macOS en Chrome) | Er draait geen simulator of emulator. Start de iOS-simulator met `open "$(xcode-select -p)/Applications/Simulator.app"` (§7) of een Android-emulator, en controleer met `flutter devices`. Voer **niet** `flutter create .` uit |
 | Bezoekersapp op Android: geen verbinding | Gebruik `10.0.2.2` in plaats van `localhost` (§7) |
 | Kassa-app: "Geen verbinding met de Local Server" | Zitten tablet en computer op hetzelfde wifi? Laat `--hostname` (stap 3) en het adres in de app hetzelfde `<IP>` gebruiken. De macOS-firewall moet poort 8443 en 8000 doorlaten |
