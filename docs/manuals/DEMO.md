@@ -107,6 +107,12 @@ php artisan eventos:demo
 
 Het laatste commando toont een tabel met de demo-accounts (§3).
 
+### Als de databank een fout geeft
+
+| Fout | Oplossing |
+|---|---|
+| `ERROR 1006 … Can't create database 'eventos' (errno: 2 …)` | De server vindt zijn datamap niet. Controleer met `sudo mariadb -e "SELECT @@datadir, @@version"` en `brew services list`. Draait er ook een `mysql`, stop die (`brew services stop mysql`) en herstart MariaDB. Bestaat de datamap niet: `brew services stop mariadb`, `mariadb-install-db --user="$(whoami)" --basedir="$(brew --prefix mariadb)" --datadir="$(brew --prefix)/var/mysql"`, `brew services start mariadb`. Hoort de map bij `root`: `sudo chown -R "$(whoami)" "$(brew --prefix)/var/mysql"` en herstart |
+
 ## 3. De demodata
 
 Alle accounts gebruiken het wachtwoord **`EventOS-demo-2027`**.
@@ -141,16 +147,24 @@ php artisan migrate:fresh --seed && php artisan eventos:demo
 
 ### 4.1 Starten
 
-Open **vier terminalvensters** en laat ze open tijdens de demo.
+**Eenmalig: de JavaScript-pakketten installeren.** Doe dit vóór je de vensters hieronder opent, en wacht tot er `Done in …` staat:
+
+```bash
+cd ~/eventOS && pnpm install
+```
+
+Herhaal dit na elke `git pull` die `pnpm-lock.yaml` wijzigt.
+
+Open daarna **vier terminalvensters** en laat ze open tijdens de demo.
 
 | Venster | Commando | Wat |
 |---|---|---|
 | 1 | `cd ~/eventOS/apps/backend && php artisan serve` | De API op http://localhost:8000 |
 | 2 | `cd ~/eventOS/apps/backend && php artisan queue:work` | Achtergrondtaken (e-mails, meldingen) |
-| 3 | `cd ~/eventOS && pnpm install && pnpm dev:portal` | Organizer Portal op http://localhost:5173 |
+| 3 | `cd ~/eventOS && pnpm dev:portal` | Organizer Portal op http://localhost:5173 |
 | 4 | `cd ~/eventOS && pnpm dev:admin` | Platform Admin op http://localhost:5174 |
 
-`pnpm install` is alleen de eerste keer nodig. Controleer de API met `curl http://localhost:8000/api/v1/health`; je krijgt `{"status":"ok"}` terug.
+Controleer de API met `curl http://localhost:8000/api/v1/health`; je krijgt `{"status":"ok"}` terug.
 
 E-mails, zoals uitnodigingen, worden niet verstuurd maar weggeschreven in `apps/backend/storage/logs/laravel.log`.
 
@@ -446,6 +460,7 @@ De Local Server weigert te starten op een publiek IP-adres, en alleen toestellen
 | `HTTP 429` of "Too many attempts" bij aanmelden | Bescherming tegen raden: maximaal 5 aanmeldpogingen per minuut per account. Wacht een minuut of wis de teller met `php artisan cache:clear` (in `apps/backend`) |
 | Portal: "sessie verlopen" of fout 419 | Open het Portal op `localhost` (niet op een IP-adres) en laat `SESSION_DOMAIN` leeg |
 | Portal laadt, maar aanmelden geeft een netwerkfout | Draait venster 1 (`php artisan serve`) op poort 8000? |
+| `vite: command not found` of `node_modules missing` | De JavaScript-pakketten zijn (nog) niet geïnstalleerd. Stop het venster, voer `cd ~/eventOS && pnpm install` uit, wacht tot `Done`, en start opnieuw (§4.1) |
 | `Port 5173 is already in use` | Er draait nog een oud Portal. Sluit het andere venster of stop het proces |
 | `EVENTOS_SNAPSHOT_SIGNING_KEY is not configured` | Het commando `eventos:signing-key` uit §2 is overgeslagen |
 | `Demo data is already loaded` | De demodata staat er al. Opnieuw beginnen: §3 |
